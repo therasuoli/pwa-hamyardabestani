@@ -10,7 +10,14 @@ interface TraceCanvasProps {
 }
 
 function toViewBox(e: React.PointerEvent<SVGSVGElement>): Point {
-  const rect = e.currentTarget.getBoundingClientRect();
+  const target = e.currentTarget as SVGSVGElement | null;
+  // currentTarget is null when React delivers the event outside its dispatch
+  // window — return a neutral point instead of crashing on getBoundingClientRect.
+  if (!target || typeof target.getBoundingClientRect !== 'function') {
+    return { x: 0, y: 0 };
+  }
+  const rect = target.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
   return {
     x: ((e.clientX - rect.left) / rect.width) * TRACE_VIEWBOX.width,
     y: ((e.clientY - rect.top) / rect.height) * TRACE_VIEWBOX.height,
@@ -44,14 +51,15 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
   // Sample points along each target path (browser SVG geometry API).
   useEffect(() => {
     const sampled: Point[][] = [];
-    for (const el of pathRefs.current) {
+    for (let i = 0; i < letter.strokes.length; i++) {
+      const el = pathRefs.current[i];
       if (!el) continue;
       try {
         const len = el.getTotalLength();
         const steps = Math.max(10, Math.ceil(len / 2.5));
         const pts: Point[] = [];
-        for (let i = 0; i <= steps; i++) {
-          const p = el.getPointAtLength((len * i) / steps);
+        for (let j = 0; j <= steps; j++) {
+          const p = el.getPointAtLength((len * j) / steps);
           pts.push({ x: p.x, y: p.y });
         }
         sampled.push(pts);
@@ -60,17 +68,26 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
       }
     }
     setTargets(sampled);
-  }, [letter.id]);
+  }, [letter.id, letter.strokes.length]);
 
   function handlePointerDown(e: React.PointerEvent<SVGSVGElement>) {
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // capture is best-effort — freehand drawing still works without it
+    }
     drawing.current = true;
     setCurrent([toViewBox(e)]);
   }
 
   function handlePointerMove(e: React.PointerEvent<SVGSVGElement>) {
     if (!drawing.current) return;
-    setCurrent((c) => [...c, toViewBox(e)]);
+    // Read the pointer position NOW, while the event is being dispatched.
+    // React may run the state updater below during the next render, when
+    // e.currentTarget is already null — calling toViewBox inside the updater
+    // crashed the whole page ("Cannot read properties of null").
+    const p = toViewBox(e);
+    setCurrent((c) => [...c, p]);
   }
 
   function handlePointerUp() {
@@ -107,8 +124,14 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
     <div>
       <svg
         viewBox={`0 0 ${TRACE_VIEWBOX.width} ${TRACE_VIEWBOX.height}`}
-        className="w-full touch-none rounded-2xl border-2 border-dashed border-slate-200 bg-white"
-        style={{ touchAction: 'none' }}
+        className="mx-auto block w-full touch-none rounded-2xl border-2 border-dashed border-slate-200 bg-white"
+        style={{
+          touchAction: 'none',
+          // Keep the whole canvas (plus the action row below it) on screen:
+          // height follows the 100:120 viewBox aspect, so the width is capped
+          // to 52% of the viewport height. No letterboxing, mapping stays exact.
+          maxWidth: 'calc(52vh * 100 / 120)',
+        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -132,16 +155,16 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
         {/* start dot + direction arrow for the first stroke */}
         {firstStrokeTargets.length > 2 && (
           <g>
-            <circle cx={firstStrokeTargets[0].x} cy={firstStrokeTargets[0].y} r="3" fill="#16a34a" />
+            <circle cx={firstStrokeTargets[0].x} cy={firstStrokeTargets[0].y} r="2.2" fill="#16a34a" />
             <line
               x1={firstStrokeTargets[0].x}
               y1={firstStrokeTargets[0].y}
               x2={firstStrokeTargets[2].x}
               y2={firstStrokeTargets[2].y}
               stroke="#16a34a"
-              strokeWidth="1.5"
+              strokeWidth="1.2"
             />
-            <circle cx={firstStrokeTargets[2].x} cy={firstStrokeTargets[2].y} r="1.6" fill="#16a34a" />
+            <circle cx={firstStrokeTargets[2].x} cy={firstStrokeTargets[2].y} r="1.3" fill="#16a34a" />
           </g>
         )}
 
@@ -162,7 +185,7 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
             disabled={strokeCount === 0}
             className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-600 disabled:opacity-40"
           >
-            برگشت
+            برگردان
           </button>
           <button
             type="button"

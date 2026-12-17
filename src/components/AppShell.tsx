@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useActiveStudent } from '../hooks/useActiveStudent';
 import { StarBadge } from './ui/StarBadge';
+import { AudioHintToast } from './AudioHintToast';
 
 const TABS = [
   { to: '/', label: 'خانه', icon: '🏠' },
@@ -18,6 +19,8 @@ export function AppShell() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-lg flex-col bg-surface">
+      <AudioHintToast />
+
       <header className="sticky top-0 z-10 bg-gradient-to-l from-violet-600 via-primary to-indigo-500 shadow-toy">
         <div className="flex items-center gap-2 px-3 py-2.5">
           {isHome ? (

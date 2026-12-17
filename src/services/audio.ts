@@ -207,27 +207,85 @@ function filePlaybackAvailable(): boolean {
 /** Bumped to invalidate any in-flight sequence when a new one starts. */
 let sequenceToken = 0;
 
+/** The clip that is playing right now — cancelSpeech() pauses it. */
+let currentAudio: HTMLAudioElement | null = null;
+
+/* ------------------------------------------------------------------ */
+/* Blocked-playback recovery (mobile autoplay policies)                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Tiny React store for the "touch once to enable sound" hint. Shown when a
+ * clip is rejected with NotAllowedError (the browser blocked playback
+ * because there was no user gesture yet); hidden as soon as any clip plays.
+ */
+export const useAudioHint = create<{ visible: boolean; show: () => void; hide: () => void }>((set) => ({
+  visible: false,
+  show: () => set({ visible: true }),
+  hide: () => set({ visible: false }),
+}));
+
+let blockedRetryId: AudioId | null = null;
+let retryListenerInstalled = false;
+
+/**
+ * The browser refused to play a clip (no user gesture yet). Remember the id
+ * and — on the very next tap or key press — unlock audio and replay the clip
+ * that was lost, so the child never silently misses the letter sound.
+ */
+function scheduleBlockedRetry(id: AudioId): void {
+  blockedRetryId = id;
+  useAudioHint.getState().show();
+  if (retryListenerInstalled || typeof window === 'undefined') return;
+  retryListenerInstalled = true;
+  const retry = () => {
+    retryListenerInstalled = false;
+    const idToReplay = blockedRetryId;
+    blockedRetryId = null;
+    unlockAudioOnce();
+    useAudioHint.getState().hide();
+    if (idToReplay) void playId(idToReplay);
+  };
+  window.addEventListener('pointerdown', retry, { once: true, capture: true });
+  window.addEventListener('keydown', retry, { once: true, capture: true });
+}
+
 function playElement(id: AudioId, volume: number): Promise<void> {
   return new Promise((resolve) => {
     let settled = false;
     const done = () => {
       if (!settled) {
         settled = true;
+        if (currentAudio === el) currentAudio = null;
         resolve();
       }
     };
+    let el: HTMLAudioElement | null = null;
     try {
-      const el = new Audio(audioUrl(id));
+      el = new Audio(audioUrl(id));
       el.volume = volume;
+      el.preload = 'auto';
       el.addEventListener('ended', done);
       el.addEventListener('error', done);
       // Never let a stuck element hang the sequence.
       const guard = setTimeout(done, 20_000);
       el.addEventListener('ended', () => clearTimeout(guard));
-      void el.play().catch(() => {
+      // One voice at a time: a fresh clip politely stops the previous one.
+      if (currentAudio && currentAudio !== el) {
+        try {
+          currentAudio.pause();
+        } catch {
+          // previous clip already stopped
+        }
+      }
+      currentAudio = el;
+      void el.play().catch((err: unknown) => {
+        const name = (err as { name?: string } | undefined)?.name ?? '';
+        if (name === 'NotAllowedError') scheduleBlockedRetry(id);
         clearTimeout(guard);
         done();
       });
+      useAudioHint.getState().hide();
     } catch {
       done();
     }
@@ -254,6 +312,17 @@ export async function playSequence(ids: readonly AudioId[]): Promise<void> {
 /** Stop any in-flight sequence (e.g. when navigating away). */
 export function cancelSpeech(): void {
   sequenceToken++;
+  // Also stop the clip that is currently playing — leaving a page should not
+  // leave the letter sound talking in the background.
+  const el = currentAudio;
+  currentAudio = null;
+  if (el) {
+    try {
+      el.pause();
+    } catch {
+      // element already stopped
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ */

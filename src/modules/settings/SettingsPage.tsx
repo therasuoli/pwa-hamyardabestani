@@ -6,7 +6,7 @@ import { StarBadge } from '../../components/ui/StarBadge';
 import { toPersianDigits } from '../../utils/persian';
 import { playId, sfxTap, useAudioSettings } from '../../services/audio';
 
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.3.1';
 
 function Toggle({
   label,

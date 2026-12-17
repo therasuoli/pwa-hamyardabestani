@@ -13,6 +13,7 @@ import {
   readingWordAudioId,
   speakExampleWord,
   speakLetter,
+  useAudioHint,
   useAudioSettings,
 } from './audio';
 
@@ -25,9 +26,12 @@ const played: string[] = [];
 class FakeAudio {
   static instances: FakeAudio[] = [];
   static autoComplete = true;
+  /** When set, the next play() call rejects with an error of this name. */
+  static failNextPlayWith: string | null = null;
 
   src: string;
   volume = 1;
+  paused = false;
   private listeners: Record<string, Array<() => void>> = {};
 
   constructor(src: string) {
@@ -40,11 +44,23 @@ class FakeAudio {
   }
 
   play(): Promise<void> {
+    this.paused = false;
+    if (FakeAudio.failNextPlayWith) {
+      const name = FakeAudio.failNextPlayWith;
+      FakeAudio.failNextPlayWith = null;
+      const err = new Error('playback blocked');
+      err.name = name;
+      return Promise.reject(err);
+    }
     played.push(this.src.replace(/^.*\/audio\//, ''));
     if (FakeAudio.autoComplete) {
       queueMicrotask(() => this.fire('ended'));
     }
     return Promise.resolve();
+  }
+
+  pause(): void {
+    this.paused = true;
   }
 
   end(): void {
@@ -64,8 +80,10 @@ beforeEach(() => {
   played.length = 0;
   FakeAudio.instances.length = 0;
   FakeAudio.autoComplete = true;
+  FakeAudio.failNextPlayWith = null;
   localStorage.removeItem('hamyar.audio');
   useAudioSettings.setState({ sfxEnabled: true, voiceEnabled: true, volume: 0.9 });
+  useAudioHint.setState({ visible: false });
   vi.stubGlobal('Audio', FakeAudio);
 });
 
@@ -126,6 +144,46 @@ describe('playback', () => {
 
     await seq;
     expect(played.map(shortSrc)).toEqual(['letter-be.mp3', 'word-be.mp3']);
+  });
+
+  it('cancelSpeech pauses the clip that is currently playing', async () => {
+    FakeAudio.autoComplete = false;
+    void playId('letter-be');
+    await vi.waitFor(() => expect(FakeAudio.instances.length).toBe(1));
+
+    expect(FakeAudio.instances[0].paused).toBe(false);
+    cancelSpeech();
+    expect(FakeAudio.instances[0].paused).toBe(true);
+  });
+
+  it('a new clip pauses the previous one (one voice at a time)', async () => {
+    FakeAudio.autoComplete = false;
+    void playId('letter-be');
+    await vi.waitFor(() => expect(FakeAudio.instances.length).toBe(1));
+
+    void playId('letter-alef');
+    await vi.waitFor(() => expect(FakeAudio.instances.length).toBe(2));
+    expect(FakeAudio.instances[0].paused).toBe(true);
+    expect(FakeAudio.instances[1].paused).toBe(false);
+    cancelSpeech();
+  });
+
+  it('a blocked clip shows the hint and is replayed on the next gesture', async () => {
+    FakeAudio.autoComplete = false;
+    FakeAudio.failNextPlayWith = 'NotAllowedError';
+
+    await playId('letter-be');
+    expect(played).toEqual([]); // blocked — nothing played
+    expect(useAudioHint.getState().visible).toBe(true); // hint shown
+
+    // The child touches the screen once → the missed clip is replayed.
+    // (The retry first plays the silent unlock WAV — a data URI — then the clip.)
+    window.dispatchEvent(new Event('pointerdown'));
+    await vi.waitFor(() =>
+      expect(played.map(shortSrc).filter((s) => !s.startsWith('data:'))).toEqual(['letter-be.mp3']),
+    );
+    expect(useAudioHint.getState().visible).toBe(false);
+    cancelSpeech();
   });
 });
 
