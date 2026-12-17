@@ -1,0 +1,86 @@
+export type Grade = 1 | 2 | 3;
+
+export type SkillId = string;
+
+export type ModuleName = 'alphabet' | 'handwriting' | 'math' | 'reading' | 'games';
+
+export interface Student {
+  id?: number;
+  name: string;
+  grade: Grade;
+  avatarColor: string;
+  /** SHA-256 hex of `${salt}:${pin}` — the plaintext PIN is never stored. */
+  pinHash?: string;
+  pinSalt?: string;
+  stars: number;
+  createdAt: string; // ISO date
+}
+
+export interface Attempt {
+  id?: number;
+  studentId: number;
+  module: ModuleName;
+  skill: SkillId;
+  itemId: string;
+  /** Whether the item was answered correctly on the first try. */
+  correct: boolean;
+  attemptsUsed: number;
+  responseTimeMs: number;
+  hintsUsed: number;
+  createdAt: string;
+}
+
+export interface ProgressRecord {
+  studentId: number;
+  skill: SkillId;
+  module: ModuleName;
+  /** 0..100 */
+  mastery: number;
+  attempts: number;
+  correctCount: number;
+  lastPracticed: string;
+  nextDue: string;
+}
+
+export interface AchievementRecord {
+  studentId: number;
+  achievementId: string;
+  unlockedAt: string;
+}
+
+export interface StudentStats {
+  totalAttempts: number;
+  totalCorrect: number;
+  stars: number;
+  moduleAccuracy: Record<string, { attempts: number; correct: number }>;
+  maxMastery: number;
+}
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  description: string;
+  check: (stats: StudentStats) => boolean;
+}
+
+export type PromptKind = 'text' | 'letter' | 'dots' | 'expression' | 'word';
+
+export interface QuizQuestion {
+  id: string;
+  skill: SkillId;
+  prompt: string;
+  promptKind: PromptKind;
+  /** Main visual content of the question (letter glyph, expression, word…). */
+  display?: string;
+  /** Number of dots to render when promptKind is 'dots'. */
+  dotsCount?: number;
+  options: string[];
+  answerIndex: number;
+  hint?: string;
+}
+
+export interface QuizSummary {
+  total: number;
+  firstTryCorrect: number;
+  bonusStars: number;
+}

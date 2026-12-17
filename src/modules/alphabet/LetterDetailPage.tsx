@@ -1,0 +1,75 @@
+import { Link, useParams } from 'react-router-dom';
+import { findLetter, letterForms } from '../../content/alphabet';
+import { findTraceLetter } from '../../content/handwriting';
+import { Card } from '../../components/ui/Card';
+import { Button } from '../../components/ui/Button';
+
+const FORM_LABELS = [
+  { key: 'isolated', label: 'جدا' },
+  { key: 'initial', label: 'اولِ کلمه' },
+  { key: 'medial', label: 'وسط کلمه' },
+  { key: 'final', label: 'آخرِ کلمه' },
+] as const;
+
+export function LetterDetailPage() {
+  const { id } = useParams();
+  const letter = id ? findLetter(id) : undefined;
+
+  if (!letter) {
+    return <Card className="mt-6 text-center text-slate-600">این حرف پیدا نشد.</Card>;
+  }
+
+  const forms = letterForms(letter.char);
+  const trace = findTraceLetter(letter.id);
+
+  return (
+    <div>
+      <Card className="text-center">
+        <p className="text-7xl font-black text-primary" aria-label={`حرف ${letter.name}`}>
+          {letter.char}
+        </p>
+        <p className="mt-2 text-xl font-black text-slate-800">{letter.name}</p>
+        <p className="mt-1 text-slate-500">
+          مثال: «{letter.exampleWord}» ({letter.exampleCategory})
+        </p>
+      </Card>
+
+      <Card className="mt-4">
+        <p className="font-black text-slate-800">شکل‌های حرف در کلمه</p>
+        {letter.connects ? (
+          <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+            {FORM_LABELS.map((f) => (
+              <div key={f.key} className="rounded-xl bg-slate-50 py-3">
+                <p className="text-3xl font-black text-slate-800">{forms[f.key]}</p>
+                <p className="mt-1 text-xs font-bold text-slate-400">{f.label}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 rounded-xl bg-slate-50 p-3 text-sm font-bold text-slate-500">
+            این حرف «نچسب» است؛ فقط به حرف قبلی می‌چسبد و شکل جدا و آخرِ کلمه دارد.
+          </p>
+        )}
+      </Card>
+
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <Link to="/alphabet/quiz">
+          <Button className="w-full">آزمون الفبا</Button>
+        </Link>
+        {trace ? (
+          <Link to={`/handwriting/${letter.id}`}>
+            <Button variant="secondary" className="w-full">
+              تمرین خط
+            </Button>
+          </Link>
+        ) : (
+          <Link to="/handwriting">
+            <Button variant="ghost" className="w-full">
+              حرف‌های دیگر
+            </Button>
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}

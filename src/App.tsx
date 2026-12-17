@@ -1,0 +1,60 @@
+import { HashRouter, Link, Route, Routes } from 'react-router-dom';
+import { AppShell } from './components/AppShell';
+import { HomePage } from './modules/home/HomePage';
+import { ProfilesPage } from './modules/profiles/ProfilesPage';
+import { AlphabetPage } from './modules/alphabet/AlphabetPage';
+import { AlphabetQuizPage } from './modules/alphabet/AlphabetQuizPage';
+import { LetterDetailPage } from './modules/alphabet/LetterDetailPage';
+import { HandwritingPage } from './modules/handwriting/HandwritingPage';
+import { TracePage } from './modules/handwriting/TracePage';
+import { MathPage } from './modules/math/MathPage';
+import { MathQuizPage } from './modules/math/MathQuizPage';
+import { ReadingPage } from './modules/reading/ReadingPage';
+import { ReadingQuizPage } from './modules/reading/ReadingQuizPage';
+import { GamesPage } from './modules/games/GamesPage';
+import { MemoryGamePage } from './modules/games/MemoryGamePage';
+import { CountGamePage } from './modules/games/CountGamePage';
+import { ProgressPage } from './modules/progress/ProgressPage';
+import { ParentPage } from './modules/parent/ParentPage';
+import { SettingsPage } from './modules/settings/SettingsPage';
+
+function NotFoundPage() {
+  return (
+    <div className="py-16 text-center">
+      <p className="text-6xl font-black text-primary">۴۰۴</p>
+      <p className="mt-4 text-slate-600">این صفحه پیدا نشد.</p>
+      <Link to="/" className="mt-6 inline-block rounded-xl bg-primary px-6 py-3 font-bold text-white">
+        بازگشت به خانه
+      </Link>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <HashRouter>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/profiles" element={<ProfilesPage />} />
+          <Route path="/alphabet" element={<AlphabetPage />} />
+          <Route path="/alphabet/quiz" element={<AlphabetQuizPage />} />
+          <Route path="/alphabet/:id" element={<LetterDetailPage />} />
+          <Route path="/handwriting" element={<HandwritingPage />} />
+          <Route path="/handwriting/:id" element={<TracePage />} />
+          <Route path="/math" element={<MathPage />} />
+          <Route path="/math/quiz" element={<MathQuizPage />} />
+          <Route path="/reading" element={<ReadingPage />} />
+          <Route path="/reading/quiz" element={<ReadingQuizPage />} />
+          <Route path="/games" element={<GamesPage />} />
+          <Route path="/games/memory" element={<MemoryGamePage />} />
+          <Route path="/games/count" element={<CountGamePage />} />
+          <Route path="/progress" element={<ProgressPage />} />
+          <Route path="/parent" element={<ParentPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </HashRouter>
+  );
+}
