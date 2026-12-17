@@ -4,13 +4,14 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StarBadge } from '../../components/ui/StarBadge';
 import { toPersianDigits } from '../../utils/persian';
+import { playId, sfxTap } from '../../services/audio';
 
 const MODULES = [
-  { to: '/alphabet', title: 'الفبای فارسی', subtitle: `${toPersianDigits(32)} حرف با مثال و آزمون`, color: 'bg-indigo-500' },
-  { to: '/math', title: 'ریاضی', subtitle: 'شمارش، جمع، تفریق، ضرب', color: 'bg-emerald-500' },
-  { to: '/handwriting', title: 'خط‌نویسی', subtitle: 'حرف‌ها را با انگشت بنویس', color: 'bg-rose-500' },
-  { to: '/reading', title: 'خواندن', subtitle: 'حرف گم‌شده کلمه‌ها را پیدا کن', color: 'bg-amber-500' },
-  { to: '/games', title: 'بازی‌ها', subtitle: 'حافظه و شمارش سریع', color: 'bg-sky-500' },
+  { to: '/alphabet', icon: '🔤', title: 'الفبای فارسی', subtitle: '۳۲ حرف با صدا و آزمون', color: 'bg-indigo-50', chip: 'bg-indigo-100' },
+  { to: '/math', icon: '🔢', title: 'ریاضی', subtitle: 'شمارش، جمع، تفریق، ضرب', color: 'bg-emerald-50', chip: 'bg-emerald-100' },
+  { to: '/handwriting', icon: '✍️', title: 'خط‌نویسی', subtitle: 'حرف‌ها را با انگشت بنویس', color: 'bg-rose-50', chip: 'bg-rose-100' },
+  { to: '/reading', icon: '📖', title: 'خواندن', subtitle: 'حرف گم‌شده کلمه‌ها را پیدا کن', color: 'bg-amber-50', chip: 'bg-amber-100' },
+  { to: '/games', icon: '🎮', title: 'بازی‌ها', subtitle: 'حافظه، شمارش و گوش دادن', color: 'bg-sky-50', chip: 'bg-sky-100' },
 ];
 
 export function HomePage() {
@@ -24,7 +25,8 @@ export function HomePage() {
     return (
       <div className="py-10">
         <Card className="text-center">
-          <p className="text-2xl font-black text-primary">سلام!</p>
+          <p className="text-6xl animate-float" aria-hidden="true">🦉</p>
+          <p className="mt-3 text-2xl font-black text-primary">سلام!</p>
           <p className="mt-2 text-slate-600">برای شروع یادگیری، اول پروفایلت را بساز یا انتخاب کن.</p>
           <Link to="/profiles" className="mt-4 inline-block">
             <Button>مدیریت پروفایل‌ها</Button>
@@ -36,31 +38,63 @@ export function HomePage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-black text-slate-800">سلام {student.name}!</h1>
-        <StarBadge stars={student.stars} className="text-base" />
+      {/* Hero */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-l from-violet-600 via-primary to-indigo-500 p-5 text-white shadow-toy">
+        <button
+          type="button"
+          onClick={() => void playId('fx-welcome')}
+          aria-label="پخش سلام و خوش‌آمد"
+          className="absolute left-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/20 text-white transition hover:bg-white/30 active:scale-90"
+        >
+          <svg viewBox="0 0 24 24" fill="none" className="h-6 w-6" aria-hidden="true">
+            <path d="M11 5 6.5 9H3v6h3.5L11 19V5Z" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+            <path d="M15.5 8.8a4.4 4.4 0 0 1 0 6.4M18.2 6.3a8 8 0 0 1 0 11.4" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+          </svg>
+        </button>
+        <div className="flex items-center gap-4">
+          <span className="animate-glow flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-white/20 text-4xl backdrop-blur" aria-hidden="true">
+            🦉
+          </span>
+          <div>
+            <h1 className="text-2xl font-black">سلام {student.name}!</h1>
+            <p className="mt-0.5 text-sm text-white/85">
+              امروز چه چیزی یاد می‌گیری؟ (پایه {toPersianDigits(student.grade)})
+            </p>
+          </div>
+        </div>
+        <div className="mt-4 flex items-center justify-between rounded-2xl bg-white/15 px-4 py-2.5 backdrop-blur">
+          <span className="text-sm font-bold">ستاره‌های تو</span>
+          <StarBadge stars={student.stars} tone="onDark" className="text-base" />
+        </div>
       </div>
-      <p className="mt-1 text-slate-500">امروز چه چیزی یاد می‌گیری؟ (پایه {toPersianDigits(student.grade)})</p>
 
+      {/* Modules */}
       <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {MODULES.map((m) => (
-          <Link key={m.to} to={m.to} className="group">
-            <Card className="flex items-center gap-3 transition group-hover:-translate-y-0.5 group-hover:shadow-md">
-              <span className={`h-12 w-12 shrink-0 rounded-2xl ${m.color}`} aria-hidden="true" />
-              <span>
+          <Link key={m.to} to={m.to} className="group" onClick={() => sfxTap()}>
+            <Card
+              className={`flex items-center gap-3 border-0 ${m.color} shadow-card transition group-hover:-translate-y-0.5 group-hover:shadow-md`}
+            >
+              <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-3xl ${m.chip}`} aria-hidden="true">
+                {m.icon}
+              </span>
+              <span className="min-w-0 flex-1">
                 <span className="block font-black text-slate-800">{m.title}</span>
-                <span className="block text-sm text-slate-500">{m.subtitle}</span>
+                <span className="block truncate text-sm text-slate-500">{m.subtitle}</span>
+              </span>
+              <span className="text-2xl text-slate-300 transition group-hover:text-primary" aria-hidden="true">
+                ‹
               </span>
             </Card>
           </Link>
         ))}
       </div>
 
-      <Card className="mt-5 bg-accent-soft">
-        <p className="text-sm font-bold text-accent">
-          روزی ۱۰ تا ۱۵ دقیقه تمرین کافی است — ادامه بده!
+      <div className="mt-5 rounded-3xl border border-amber-100 bg-accent-soft p-4 text-center">
+        <p className="text-sm font-black text-accent">
+          🌞 روزی ۱۰ تا ۱۵ دقیقه تمرین کافی است — ادامه بده!
         </p>
-      </Card>
+      </div>
     </div>
   );
 }

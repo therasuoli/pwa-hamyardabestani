@@ -14,6 +14,8 @@ import { ReadingQuizPage } from './modules/reading/ReadingQuizPage';
 import { GamesPage } from './modules/games/GamesPage';
 import { MemoryGamePage } from './modules/games/MemoryGamePage';
 import { CountGamePage } from './modules/games/CountGamePage';
+import { ListenGamePage } from './modules/games/ListenGamePage';
+import { NumbersPage } from './modules/math/NumbersPage';
 import { ProgressPage } from './modules/progress/ProgressPage';
 import { ParentPage } from './modules/parent/ParentPage';
 import { SettingsPage } from './modules/settings/SettingsPage';
@@ -44,11 +46,13 @@ export default function App() {
           <Route path="/handwriting/:id" element={<TracePage />} />
           <Route path="/math" element={<MathPage />} />
           <Route path="/math/quiz" element={<MathQuizPage />} />
+          <Route path="/math/numbers" element={<NumbersPage />} />
           <Route path="/reading" element={<ReadingPage />} />
           <Route path="/reading/quiz" element={<ReadingQuizPage />} />
           <Route path="/games" element={<GamesPage />} />
           <Route path="/games/memory" element={<MemoryGamePage />} />
           <Route path="/games/count" element={<CountGamePage />} />
+          <Route path="/games/listen" element={<ListenGamePage />} />
           <Route path="/progress" element={<ProgressPage />} />
           <Route path="/parent" element={<ParentPage />} />
           <Route path="/settings" element={<SettingsPage />} />

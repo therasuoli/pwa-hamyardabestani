@@ -36,6 +36,7 @@ function genLetterName(rng: Rng, index: number): QuizQuestion {
     options,
     answerIndex,
     hint: `حرف ${letter.char} را «${letter.name}» می‌خوانیم`,
+    speak: ['prompt-letter-name'],
   };
 }
 
@@ -54,6 +55,7 @@ function genFindLetter(rng: Rng, index: number): QuizQuestion {
     options,
     answerIndex,
     hint: `«${letter.name}» در کلمه «${letter.exampleWord}» شنیده می‌شود`,
+    speak: [`prompt-find-letter-${letter.id}`],
   };
 }
 
@@ -74,6 +76,7 @@ function genNextLetter(rng: Rng, index: number): QuizQuestion {
     display: prev.char,
     options,
     answerIndex,
+    speak: ['prompt-next-letter', `letter-${prev.id}`],
   };
 }
 
@@ -92,6 +95,7 @@ function genFirstLetterOfWord(rng: Rng, index: number): QuizQuestion {
     options,
     answerIndex,
     hint: `${letter.exampleWord} با حرف ${letter.char} شروع می‌شود`,
+    speak: [`prompt-first-letter-${letter.id}`],
   };
 }
 
@@ -111,6 +115,7 @@ function genMissingLetter(rng: Rng, index: number): QuizQuestion {
     options,
     answerIndex,
     hint: entry.hint || undefined,
+    speak: ['prompt-missing-letter'],
   };
 }
 

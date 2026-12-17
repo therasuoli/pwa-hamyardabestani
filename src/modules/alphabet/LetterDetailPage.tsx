@@ -1,8 +1,11 @@
+import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { findLetter, letterForms } from '../../content/alphabet';
 import { findTraceLetter } from '../../content/handwriting';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { SpeakerIcon } from '../../components/QuizRunner';
+import { playSequence, cancelSpeech, sfxTap, speakExampleWord, speakLetter } from '../../services/audio';
 
 const FORM_LABELS = [
   { key: 'isolated', label: 'جدا' },
@@ -15,6 +18,12 @@ export function LetterDetailPage() {
   const { id } = useParams();
   const letter = id ? findLetter(id) : undefined;
 
+  // Greet the letter with its name and example word, spoken aloud.
+  useEffect(() => {
+    if (letter) void playSequence([`letter-${letter.id}`, `word-${letter.id}`]);
+    return () => cancelSpeech();
+  }, [letter?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!letter) {
     return <Card className="mt-6 text-center text-slate-600">این حرف پیدا نشد.</Card>;
   }
@@ -24,14 +33,43 @@ export function LetterDetailPage() {
 
   return (
     <div>
-      <Card className="text-center">
-        <p className="text-7xl font-black text-primary" aria-label={`حرف ${letter.name}`}>
+      <Card className="relative text-center">
+        <button
+          type="button"
+          onClick={() => {
+            sfxTap();
+            void speakLetter(letter.id);
+          }}
+          aria-label={`شنیدن نام حرف ${letter.name}`}
+          className="absolute left-3 top-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft text-primary shadow-sm transition hover:bg-indigo-100 active:scale-90"
+        >
+          <SpeakerIcon className="h-7 w-7" />
+        </button>
+        <p className="text-7xl font-black text-primary animate-float" aria-label={`حرف ${letter.name}`}>
           {letter.char}
         </p>
         <p className="mt-2 text-xl font-black text-slate-800">{letter.name}</p>
-        <p className="mt-1 text-slate-500">
-          مثال: «{letter.exampleWord}» ({letter.exampleCategory})
-        </p>
+      </Card>
+
+      <Card className="mt-4">
+        <div className="flex items-center justify-between">
+          <p className="font-black text-slate-800">کلمه‌ی نمونه</p>
+          <button
+            type="button"
+            onClick={() => {
+              sfxTap();
+              void speakExampleWord(letter.id);
+            }}
+            aria-label={`شنیدن کلمه ${letter.exampleWord}`}
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-accent transition hover:bg-amber-100 active:scale-90"
+          >
+            <SpeakerIcon className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="mt-2 rounded-2xl bg-accent-soft py-5 text-center">
+          <p className="text-4xl font-black text-accent">{letter.exampleWord}</p>
+          <p className="mt-1 text-sm font-bold text-amber-600">{letter.exampleCategory}</p>
+        </div>
       </Card>
 
       <Card className="mt-4">

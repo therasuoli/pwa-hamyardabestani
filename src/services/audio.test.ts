@@ -1,0 +1,236 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import {
+  PRAISE_IDS,
+  TRY_AGAIN_IDS,
+  audioUrl,
+  cancelSpeech,
+  numberAudioIds,
+  playId,
+  playSequence,
+  playTryAgain,
+  readingWordAudioId,
+  speakExampleWord,
+  speakLetter,
+  useAudioSettings,
+} from './audio';
+
+/* ---------------------------------------------------------------- */
+/* Fake HTMLAudioElement                                             */
+/* ---------------------------------------------------------------- */
+
+const played: string[] = [];
+
+class FakeAudio {
+  static instances: FakeAudio[] = [];
+  static autoComplete = true;
+
+  src: string;
+  volume = 1;
+  private listeners: Record<string, Array<() => void>> = {};
+
+  constructor(src: string) {
+    this.src = src;
+    FakeAudio.instances.push(this);
+  }
+
+  addEventListener(type: string, cb: () => void): void {
+    (this.listeners[type] ??= []).push(cb);
+  }
+
+  play(): Promise<void> {
+    played.push(this.src.replace(/^.*\/audio\//, ''));
+    if (FakeAudio.autoComplete) {
+      queueMicrotask(() => this.fire('ended'));
+    }
+    return Promise.resolve();
+  }
+
+  end(): void {
+    this.fire('ended');
+  }
+
+  private fire(type: string): void {
+    for (const cb of this.listeners[type] ?? []) cb();
+  }
+}
+
+function shortSrc(src: string): string {
+  return src.replace(/^.*\/audio\//, '');
+}
+
+beforeEach(() => {
+  played.length = 0;
+  FakeAudio.instances.length = 0;
+  FakeAudio.autoComplete = true;
+  localStorage.removeItem('hamyar.audio');
+  useAudioSettings.setState({ sfxEnabled: true, voiceEnabled: true, volume: 0.9 });
+  vi.stubGlobal('Audio', FakeAudio);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  cancelSpeech();
+});
+
+describe('audio settings', () => {
+  it('persists settings to localStorage', () => {
+    useAudioSettings.getState().setVoiceEnabled(false);
+    useAudioSettings.getState().setVolume(0.5);
+    const raw = JSON.parse(localStorage.getItem('hamyar.audio')!) as { voiceEnabled: boolean; volume: number };
+    expect(raw.voiceEnabled).toBe(false);
+    expect(raw.volume).toBe(0.5);
+  });
+
+  it('clamps volume into 0..1', () => {
+    useAudioSettings.getState().setVolume(5);
+    expect(useAudioSettings.getState().volume).toBe(1);
+    useAudioSettings.getState().setVolume(-2);
+    expect(useAudioSettings.getState().volume).toBe(0);
+  });
+});
+
+describe('playback', () => {
+  it('builds URLs under the app base path', () => {
+    expect(audioUrl('letter-be')).toMatch(/audio\/letter-be\.mp3$/);
+  });
+
+  it('plays a clip and reports the id', async () => {
+    await playId('letter-be');
+    expect(played).toEqual(['letter-be.mp3']);
+  });
+
+  it('plays sequences in order', async () => {
+    await playSequence(['num-3', 'op-plus', 'num-4']);
+    expect(played).toEqual(['num-3.mp3', 'op-plus.mp3', 'num-4.mp3']);
+  });
+
+  it('does not create Audio when voice is disabled', async () => {
+    useAudioSettings.getState().setVoiceEnabled(false);
+    await playId('fx-praise-1');
+    await playSequence(['letter-be']);
+    expect(played).toEqual([]);
+  });
+
+  it('cancelSpeech stops the rest of a sequence', async () => {
+    FakeAudio.autoComplete = false;
+    const seq = playSequence(['letter-be', 'word-be', 'fx-praise-1']);
+
+    await vi.waitFor(() => expect(FakeAudio.instances.length).toBe(1));
+    FakeAudio.instances[0].end(); // finish first clip
+
+    await vi.waitFor(() => expect(FakeAudio.instances.length).toBe(2));
+    cancelSpeech(); // user navigated away / new question
+    FakeAudio.instances[1].end(); // finish current clip
+
+    await seq;
+    expect(played.map(shortSrc)).toEqual(['letter-be.mp3', 'word-be.mp3']);
+  });
+});
+
+describe('number composition', () => {
+  it('maps direct hits to a single file', () => {
+    expect(numberAudioIds(0)).toEqual(['num-0']);
+    expect(numberAudioIds(7)).toEqual(['num-7']);
+    expect(numberAudioIds(42)).toEqual(['num-42']);
+    expect(numberAudioIds(99)).toEqual(['num-99']);
+    expect(numberAudioIds(100)).toEqual(['num-100']);
+    expect(numberAudioIds(500)).toEqual(['num-500']);
+    expect(numberAudioIds(1000)).toEqual(['num-1000']);
+  });
+
+  it('composes hundreds numbers with و (and)', () => {
+    // ۱۲۳ = صد و بیست‌وسه
+    expect(numberAudioIds(123)).toEqual(['num-100', 'op-and', 'num-23']);
+    // ۱۵۰ = صد و پنجاه
+    expect(numberAudioIds(150)).toEqual(['num-100', 'op-and', 'num-50']);
+    // ۱۰۵ = صد و پنج
+    expect(numberAudioIds(105)).toEqual(['num-100', 'op-and', 'num-5']);
+    // ۳۴۵ = سیصد و چهل‌وپنج
+    expect(numberAudioIds(345)).toEqual(['num-300', 'op-and', 'num-45']);
+    // ۹۹۹ = نهصد و نود و نه
+    expect(numberAudioIds(999)).toEqual(['num-900', 'op-and', 'num-99']);
+  });
+
+  it('only references bundled number files or op-and', () => {
+    const ids = new Set<string>();
+    for (const n of [101, 111, 119, 120, 123, 200, 205, 250, 299, 345, 500, 576, 909, 999, 1000]) {
+      for (const id of numberAudioIds(n)) ids.add(id);
+    }
+    for (const id of ids) {
+      expect(id).toMatch(/^num-\d+$|^op-and$/);
+    }
+  });
+});
+
+describe('domain helpers', () => {
+  it('speakLetter / speakExampleWord / reading word id produce file ids', async () => {
+    await speakLetter('be');
+    await speakExampleWord('be');
+    expect(played).toEqual(['letter-be.mp3', 'word-be.mp3']);
+    expect(readingWordAudioId(3)).toBe('read-3');
+  });
+
+  it('praise and try-again ids are from the bundled set', async () => {
+    await playTryAgain();
+    expect(played[0]).toMatch(/^fx-try-[12]\.mp3$/);
+    expect(PRAISE_IDS).toContain('fx-praise-1');
+    expect(TRY_AGAIN_IDS).toContain('fx-try-2');
+  });
+});
+
+/* ---------------------------------------------------------------- */
+/* Asset coverage: every content item must have its audio file       */
+/* (files live in public/audio — read directly from disk)            */
+/* ---------------------------------------------------------------- */
+
+describe('audio asset coverage', () => {
+  const audioDir = path.resolve(__dirname, '../../public/audio');
+
+  function exists(id: string): boolean {
+    return fs.existsSync(path.join(audioDir, `${id}.mp3`));
+  }
+
+  it('every letter has name + example word audio', async () => {
+    const { PERSIAN_ALPHABET } = await import('../content/alphabet');
+    for (const l of PERSIAN_ALPHABET) {
+      expect(exists(`letter-${l.id}`), `missing letter audio for ${l.id}`).toBe(true);
+      expect(exists(`word-${l.id}`), `missing word audio for ${l.id}`).toBe(true);
+    }
+  });
+
+  it('every reading word has audio', async () => {
+    const { READING_WORDS } = await import('../content/reading-words');
+    for (let i = 0; i < READING_WORDS.length; i++) {
+      expect(exists(`read-${i}`), `missing read audio index ${i}`).toBe(true);
+    }
+  });
+
+  it('numbers 0..100, hundreds and 1000 have audio', () => {
+    for (let n = 0; n <= 100; n++) expect(exists(`num-${n}`), `missing num-${n}`).toBe(true);
+    for (const n of [200, 300, 400, 500, 600, 700, 800, 900, 1000]) {
+      expect(exists(`num-${n}`), `missing num-${n}`).toBe(true);
+    }
+  });
+
+  it('prompt templates, operators and feedback phrases have audio', () => {
+    const required = [
+      'op-plus', 'op-minus', 'op-times', 'op-equals', 'op-and', 'q-howmuch',
+      'prompt-letter-name', 'prompt-next-letter', 'prompt-missing-letter',
+      'prompt-count-dots', 'prompt-choose-sum', 'prompt-choose-difference',
+      'prompt-choose-product', 'prompt-which-bigger', 'prompt-listen',
+      'fx-praise-1', 'fx-praise-2', 'fx-praise-3', 'fx-praise-4',
+      'fx-try-1', 'fx-try-2', 'fx-done', 'fx-welcome', 'fx-great',
+    ];
+    for (const id of required) expect(exists(id), `missing audio ${id}`).toBe(true);
+  });
+
+  it('per-letter prompt variants have audio', async () => {
+    const { PERSIAN_ALPHABET } = await import('../content/alphabet');
+    for (const l of PERSIAN_ALPHABET) {
+      expect(exists(`prompt-find-letter-${l.id}`)).toBe(true);
+      expect(exists(`prompt-first-letter-${l.id}`)).toBe(true);
+    }
+  });
+});

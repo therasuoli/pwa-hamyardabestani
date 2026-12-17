@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { TRACE_PASS_COVERAGE, findTraceLetter } from '../../content/handwriting';
 import { recordAttempt } from '../../services/db';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
+import { cancelSpeech, playId, sfxCorrect, sfxTap, sfxWrong, speakLetter } from '../../services/audio';
 import { TraceCanvas } from './TraceCanvas';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { SpeakerIcon } from '../../components/QuizRunner';
 import { toPersianDigits } from '../../utils/persian';
 
 export function TracePage() {
@@ -18,6 +20,13 @@ export function TracePage() {
   const [passed, setPassed] = useState(false);
   const [tries, setTries] = useState(0);
   const [saved, setSaved] = useState(false);
+
+  // Greet the child with the letter name when the page opens.
+  const letterId = letter?.id;
+  useEffect(() => {
+    if (letterId) void speakLetter(letterId);
+    return () => cancelSpeech();
+  }, [letterId]);
 
   if (!letter) {
     return <Card className="mt-6 text-center text-slate-600">این حرف در مجموعه تمرین خط پیدا نشد.</Card>;
@@ -38,6 +47,12 @@ export function TracePage() {
     setCoverage(cov);
     const isPass = cov >= TRACE_PASS_COVERAGE;
     setPassed(isPass);
+    if (isPass) {
+      sfxCorrect();
+      void playId('fx-praise-2');
+    } else {
+      sfxWrong();
+    }
     if (isPass && !saved) {
       setSaved(true);
       await recordAttempt({
@@ -64,6 +79,17 @@ export function TracePage() {
     <div>
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-black text-slate-800">حرف {letter.name}</h1>
+        <button
+          type="button"
+          onClick={() => {
+            sfxTap();
+            void speakLetter(letter.id);
+          }}
+          aria-label={`شنیدن نام حرف ${letter.name}`}
+          className="flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft text-primary transition hover:bg-indigo-100 active:scale-90"
+        >
+          <SpeakerIcon className="h-6 w-6" />
+        </button>
         <span className="text-5xl font-black text-primary">{letter.char}</span>
       </div>
 

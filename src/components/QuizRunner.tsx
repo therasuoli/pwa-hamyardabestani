@@ -1,6 +1,15 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ModuleName, QuizQuestion, QuizSummary } from '../types';
 import { addStars, checkAchievements, recordAttempt } from '../services/db';
+import {
+  cancelSpeech,
+  playPraise,
+  playSequence,
+  playTryAgain,
+  sfxCorrect,
+  sfxTap,
+  sfxWrong,
+} from '../services/audio';
 import { starsForQuizSummary } from '../core/scoring';
 import { toPersianDigits } from '../utils/persian';
 import { Button } from './ui/Button';
@@ -18,6 +27,92 @@ export function Dots({ count, className = '' }: { count: number; className?: str
   );
 }
 
+/** Replays the spoken prompt for the current question. */
+export function SpeakButton({ speak, label = 'پخش صدا' }: { speak?: string[]; label?: string }) {
+  if (!speak || speak.length === 0) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => void playSequence(speak)}
+      aria-label={label}
+      title={label}
+      className="absolute left-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-primary-soft text-xl shadow-sm transition hover:bg-indigo-100 active:scale-90"
+    >
+      <SpeakerIcon />
+    </button>
+  );
+}
+
+export function SpeakerIcon({ className = 'h-6 w-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M11 5 6.5 9H3v6h3.5L11 19V5Z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M15.5 8.8a4.4 4.4 0 0 1 0 6.4M18.2 6.3a8 8 0 0 1 0 11.4"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** CSS-only confetti rain for celebration screens. */
+export function Confetti({ pieces = 28 }: { pieces?: number }) {
+  const confetti = useMemo(() => {
+    const colors = ['#4f46e5', '#f59e0b', '#16a34a', '#ec4899', '#0ea5e9', '#f97316'];
+    return Array.from({ length: pieces }, (_, i) => {
+      const rng = mulberrySeed(i * 7919 + 13);
+      return {
+        id: i,
+        left: 4 + rng() * 92,
+        delay: rng() * 1.6,
+        duration: 2.2 + rng() * 1.6,
+        size: 8 + rng() * 8,
+        color: colors[i % colors.length],
+        round: rng() > 0.5,
+      };
+    });
+  }, [pieces]);
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden" aria-hidden="true">
+      {confetti.map((c) => (
+        <span
+          key={c.id}
+          className="confetti-piece"
+          style={{
+            left: `${c.left}%`,
+            width: c.size,
+            height: c.size * (c.round ? 1 : 1.6),
+            background: c.color,
+            borderRadius: c.round ? '50%' : '2px',
+            animationDelay: `${c.delay}s`,
+            animationDuration: `${c.duration}s`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Tiny deterministic PRNG for stable confetti layouts. */
+function mulberrySeed(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a += 0x6d2b79f5;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 interface QuizRunnerProps {
   title: string;
   questions: QuizQuestion[];
@@ -30,7 +125,8 @@ interface QuizRunnerProps {
 /**
  * Shared quiz engine: renders questions, records every answer as an attempt
  * (first-try correctness, response time, hints), awards bonus stars at the
- * end and unlocks achievements.
+ * end and unlocks achievements. Every question is spoken aloud (bundled
+ * Persian audio) and answers get sound feedback.
  */
 export function QuizRunner({ title, questions, studentId, module, onExit, onRestart }: QuizRunnerProps) {
   const [index, setIndex] = useState(0);
@@ -45,12 +141,22 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
 
   const question = questions[index];
 
+  // Speak every new question automatically; stop audio when leaving.
+  useEffect(() => {
+    if (question?.speak?.length) void playSequence(question.speak);
+    return () => cancelSpeech();
+  }, [question]);
+
+  useEffect(() => () => cancelSpeech(), []);
+
   async function handleSelect(optionIdx: number) {
     if (!question || selected !== null) return;
     setSelected(optionIdx);
     if (optionIdx !== question.answerIndex) {
       setWrongIdx(optionIdx);
       setAttemptsUsed((a) => a + 1);
+      sfxWrong();
+      window.setTimeout(() => void playTryAgain(), 350);
       setTimeout(() => {
         setWrongIdx(null);
         setSelected(null);
@@ -62,6 +168,8 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
     const responseTimeMs = Date.now() - questionStart.current;
     const newFirstTryCorrect = firstTryCorrect + (firstTry ? 1 : 0);
     setFirstTryCorrect(newFirstTryCorrect);
+    sfxCorrect();
+    window.setTimeout(() => void playPraise(), 400);
 
     await recordAttempt({
       studentId,
@@ -93,6 +201,7 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
 
   function handleHint() {
     if (showHint || !question?.hint) return;
+    sfxTap();
     setShowHint(true);
     setHintsUsed((h) => h + 1);
   }
@@ -100,8 +209,12 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
   if (done) {
     return (
       <div className="py-8 text-center">
-        <Card className="animate-pop">
-          <p className="text-3xl font-black text-success">آفرین!</p>
+        {done.bonusStars > 0 && <Confetti />}
+        <Card className="animate-pop relative">
+          <p className="text-5xl" aria-hidden="true">
+            {done.bonusStars >= 3 ? '🏆' : done.bonusStars >= 1 ? '🎉' : '🌟'}
+          </p>
+          <p className="mt-2 text-3xl font-black text-success">آفرین!</p>
           <p className="mt-3 text-slate-600">
             {toPersianDigits(done.firstTryCorrect)} از {toPersianDigits(done.total)} سؤال را در اولین تلاش درست جواب دادی
           </p>
@@ -134,7 +247,8 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
       </div>
       <ProgressBar value={((index + (selected !== null ? 1 : 0)) / questions.length) * 100} />
 
-      <Card className="mt-4">
+      <Card className="relative mt-4">
+        <SpeakButton speak={question.speak} label="پخش دوباره صورت سؤال" />
         <p className="text-center text-lg font-bold text-slate-700">{question.prompt}</p>
         <div className="mt-4 flex min-h-28 items-center justify-center" dir="ltr">
           {question.promptKind === 'letter' && (
@@ -157,6 +271,22 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
             {question.hint}
           </p>
         )}
+        {selected !== null && selected === question.answerIndex && (
+          <span
+            className="animate-pop absolute -top-4 right-4 flex h-11 w-11 items-center justify-center rounded-full bg-success text-2xl text-white shadow-lg"
+            aria-hidden="true"
+          >
+            ✓
+          </span>
+        )}
+        {wrongIdx !== null && (
+          <span
+            className="animate-pop absolute -top-4 right-4 flex h-11 w-11 items-center justify-center rounded-full bg-danger text-2xl text-white shadow-lg"
+            aria-hidden="true"
+          >
+            ✗
+          </span>
+        )}
       </Card>
 
       <div className="mt-4 grid grid-cols-2 gap-3">
@@ -173,7 +303,7 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
               type="button"
               onClick={() => handleSelect(i)}
               disabled={wrongIdx !== null || (selected !== null && selected !== i)}
-              className={`min-h-16 rounded-2xl border-2 px-3 py-3 text-3xl font-black transition ${cls}`}
+              className={`min-h-20 rounded-3xl border-2 px-3 py-3 text-3xl font-black shadow-sm transition active:scale-95 ${cls}`}
             >
               {option}
             </button>

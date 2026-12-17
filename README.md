@@ -13,15 +13,16 @@
 ## Features
 
 - **Persian Alphabet** — all 32 letters, the four positional forms (with ZWJ), sample words, and a 10-question quiz with 5 question types
-- **Mathematics** — counting, addition, subtraction, multiplication and comparison, generated deterministically per grade (1–3)
+- **Persian audio & speech (v0.2)** — offline bundled neural Persian voice: 278 MP3 clips covering every letter name, sample word, reading word, numbers 0–100 + hundreds + ۱۰۰۰, quiz prompt templates and encouragement phrases; spoken quiz questions with replay button (`scripts/generate-audio.py` regenerates the set)
+- **Mathematics** — counting, addition, subtraction, multiplication and comparison, generated deterministically per grade (1–3), plus a tap-to-hear «اعداد را بشناس» number explorer
 - **Handwriting Studio** — original SVG stroke tracing with start point, direction arrow and coverage-based accuracy (12 letters in v0.1)
-- **Reading** — find-the-missing-letter word builder with helpful hints
-- **Games** — memory match and a timed counting game
+- **Reading** — find-the-missing-letter word builder with helpful hints, plus a tap-to-listen word list
+- **Games** — new listening game («گوش کن و پیدا کن»), memory match and a timed counting game, all with sound feedback
 - **Adaptive learning engine** — deterministic mastery scoring (0–100) + spaced-repetition scheduling (SM-2 inspired)
 - **Multi-student profiles** — with an optional parent PIN (hashed with SHA-256, never stored in plaintext)
 - **Parent dashboard** — per-module accuracy, star totals, JSON backup/restore
-- **Offline-first PWA** — installable, bundled Vazirmatn font, everything stored locally in IndexedDB
-- **RTL, Persian-first UI** — Persian digits everywhere, kid-friendly design
+- **Offline-first PWA** — installable, bundled Vazirmatn font, MP3 audio precached by the service worker, everything stored locally in IndexedDB
+- **RTL, Persian-first UI** — Persian digits everywhere, kid-friendly gradient design, sound settings (effects / voice / volume)
 
 ## Live app
 

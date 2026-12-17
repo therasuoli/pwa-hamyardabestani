@@ -1,5 +1,6 @@
 import type { QuizQuestion } from '../../types';
 import { mulberry32, randInt, shuffle, type Rng } from '../../utils/random';
+import { numberAudioIds } from '../../utils/number-audio';
 import { toPersianDigits } from '../../utils/persian';
 
 export type MathSkill = 'counting' | 'addition' | 'subtraction' | 'multiplication' | 'comparison';
@@ -46,6 +47,8 @@ export interface MathQuestionInit {
   options: string[];
   answer: string | number;
   hint?: string;
+  /** Audio-id sequence spoken for the question (bundled MP3s). */
+  speak?: string[];
 }
 
 function buildQuestion(init: MathQuestionInit): QuizQuestion {
@@ -62,6 +65,7 @@ function buildQuestion(init: MathQuestionInit): QuizQuestion {
     options: init.options,
     answerIndex,
     hint: init.hint,
+    speak: init.speak,
   };
 }
 
@@ -76,6 +80,7 @@ function genCounting(rng: Rng, grade: 1 | 2 | 3, index: number): QuizQuestion {
     dotsCount: n,
     options: numericOptions(rng, n, [1, 2, 3]),
     answer: n,
+    speak: ['prompt-count-dots'],
   });
 }
 
@@ -101,6 +106,7 @@ function genAddition(rng: Rng, grade: 1 | 2 | 3, index: number): QuizQuestion {
     display: `${toPersianDigits(a)} + ${toPersianDigits(b)} = ؟`,
     options: numericOptions(rng, sum, [1, 2, 10]),
     answer: sum,
+    speak: [...numberAudioIds(a), 'op-plus', ...numberAudioIds(b), 'op-equals', 'q-howmuch'],
   });
 }
 
@@ -126,6 +132,7 @@ function genSubtraction(rng: Rng, grade: 1 | 2 | 3, index: number): QuizQuestion
     display: `${toPersianDigits(a)} − ${toPersianDigits(b)} = ؟`,
     options: numericOptions(rng, diff, [1, 2, 10]),
     answer: diff,
+    speak: [...numberAudioIds(a), 'op-minus', ...numberAudioIds(b), 'op-equals', 'q-howmuch'],
   });
 }
 
@@ -141,6 +148,7 @@ function genMultiplication(rng: Rng, grade: 1 | 2 | 3, index: number): QuizQuest
     display: `${toPersianDigits(a)} × ${toPersianDigits(b)} = ؟`,
     options: numericOptions(rng, product, [a, b, 2]),
     answer: product,
+    speak: [...numberAudioIds(a), 'op-times', ...numberAudioIds(b), 'op-equals', 'q-howmuch'],
   });
 }
 
@@ -162,6 +170,7 @@ function genComparison(rng: Rng, grade: 1 | 2 | 3, index: number): QuizQuestion 
     options,
     answer: bigger,
     hint: 'عددی که در خط اعداد جلوتر است، بزرگ‌تر است',
+    speak: [...numberAudioIds(a), 'op-and', ...numberAudioIds(b), 'prompt-which-bigger'],
   });
 }
 

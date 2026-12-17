@@ -4,9 +4,14 @@ import { PERSIAN_ALPHABET } from '../../content/alphabet';
 import { addStars, checkAchievements, recordAttempt } from '../../services/db';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { mulberry32, pickUnique, shuffle } from '../../utils/random';
+import { playId, sfxCorrect, sfxTap, sfxWrong } from '../../services/audio';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StarsRow } from '../../components/ui/StarBadge';
+import { toPersianDigits } from '../../utils/persian';
+
+/** char → letter audio id (e.g. «ب» → letter-be). */
+const CHAR_TO_ID = new Map(PERSIAN_ALPHABET.map((l) => [l.char, l.id]));
 
 interface MemoryCard {
   key: string;
@@ -48,6 +53,7 @@ export function MemoryGamePage() {
 
   async function finishGame(finalMoves: number, stars: number) {
     setResult({ stars });
+    void playId('fx-done');
     if (student?.id) {
       await recordAttempt({
         studentId: student.id,
@@ -69,6 +75,9 @@ export function MemoryGamePage() {
     if (flipped.includes(i) || matched.includes(i)) return;
     if (flipped.length === 2) return;
 
+    sfxTap();
+    // Hear the letter name as the card is revealed — reinforces learning.
+    void playId(`letter-${CHAR_TO_ID.get(cards[i].char) ?? ''}`);
     const next = [...flipped, i];
     setFlipped(next);
     if (next.length < 2) return;
@@ -78,6 +87,7 @@ export function MemoryGamePage() {
     const [a, b] = next;
     if (cards[a].char === cards[b].char) {
       const newMatched = [...matched, a, b];
+      sfxCorrect();
       setTimeout(() => {
         setMatched(newMatched);
         setFlipped([]);
@@ -88,6 +98,7 @@ export function MemoryGamePage() {
         }
       }, 350);
     } else {
+      sfxWrong();
       setTimeout(() => {
         setFlipped([]);
         setBusy(false);
@@ -101,9 +112,10 @@ export function MemoryGamePage() {
     return (
       <div className="py-8 text-center">
         <Card className="animate-pop">
-          <p className="text-3xl font-black text-success">همه جفت‌ها پیدا شد!</p>
+          <p className="text-5xl" aria-hidden="true">🎉</p>
+          <p className="mt-2 text-3xl font-black text-success">همه جفت‌ها پیدا شد!</p>
           <p className="mt-2 text-slate-600">
-            با {toFa(moves)} حرکت — {toFa(result.stars)} ستاره گرفتی
+            با {toPersianDigits(moves)} حرکت — {toPersianDigits(result.stars)} ستاره گرفتی
           </p>
           <StarsRow count={result.stars} className="mt-3 justify-center text-4xl" />
           <div className="mt-5 flex justify-center gap-3">
@@ -121,7 +133,7 @@ export function MemoryGamePage() {
     <div>
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-black text-slate-800">بازی حافظه</h1>
-        <span className="text-sm font-bold text-slate-500">حرکت‌ها: {toFa(moves)}</span>
+        <span className="text-sm font-bold text-slate-500">حرکت‌ها: {toPersianDigits(moves)}</span>
       </div>
       <p className="mt-1 text-sm text-slate-500">کارت‌ها را برگردان و ۸ جفت حرف یکسان را پیدا کن.</p>
 
@@ -138,7 +150,7 @@ export function MemoryGamePage() {
               aria-label={revealed ? `حرف ${card.char}` : 'کارت بسته'}
             >
               <div className={`flip-inner ${revealed ? 'is-flipped' : ''}`}>
-                <div className="flip-face bg-primary text-4xl font-black text-white">؟</div>
+                <div className={`flip-face bg-gradient-to-l from-primary to-violet-500 text-4xl font-black text-white shadow-card`}>؟</div>
                 <div
                   className={`flip-face flip-back text-4xl font-black ${
                     isMatched ? 'bg-green-100 text-success' : 'bg-white text-primary border-2 border-primary-soft'
@@ -153,9 +165,4 @@ export function MemoryGamePage() {
       </div>
     </div>
   );
-}
-
-function toFa(n: number): string {
-  const digits = '۰۱۲۳۴۵۶۷۸۹';
-  return String(n).replace(/\d/g, (d) => digits[Number(d)]);
 }

@@ -27,6 +27,7 @@ function genMissingLetter(rng: Rng, index: number): QuizQuestion {
     options: ordered,
     answerIndex: ordered.indexOf(correct),
     hint: entry.hint || undefined,
+    speak: ['prompt-missing-letter'],
   };
 }
 

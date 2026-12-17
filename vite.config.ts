@@ -34,7 +34,9 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: `${BASE}index.html`,
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // mp3: the bundled Persian audio set must work fully offline.
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,mp3}'],
+        // audio clips are small (few KB each); keep the default per-file cap.
       },
     }),
   ],

@@ -19,7 +19,6 @@ export function MathPage() {
     <div>
       <h1 className="text-2xl font-black text-slate-800">ریاضی</h1>
       <p className="mt-1 text-slate-500">یک مهارت انتخاب کن — هر آزمون {toPersianDigits(10)} سؤال دارد.</p>
-
       <div className="mt-3 flex items-center gap-2">
         <span className="text-sm font-bold text-slate-500">پایه:</span>
         {([1, 2, 3] as Grade[]).map((g) => (
@@ -48,6 +47,19 @@ export function MathPage() {
           </Link>
         ))}
       </div>
+
+      <Link to="/math/numbers" className="mt-5 block">
+        <Card className="flex items-center gap-3 border-0 bg-indigo-50 shadow-card transition hover:shadow-md">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-indigo-100 text-3xl" aria-hidden="true">
+            🔢
+          </span>
+          <span className="flex-1">
+            <span className="block font-black text-slate-800">اعداد را بشناس</span>
+            <span className="block text-sm text-slate-500">روی عدد بزن تا صدایش را بشنوی</span>
+          </span>
+          <span className="text-2xl text-slate-300" aria-hidden="true">‹</span>
+        </Card>
+      </Link>
     </div>
   );
 }

@@ -77,6 +77,11 @@ export interface QuizQuestion {
   options: string[];
   answerIndex: number;
   hint?: string;
+  /**
+   * Audio-id sequence spoken for this question (bundled MP3s, see
+   * services/audio). e.g. ['num-3', 'op-plus', 'num-4', 'op-equals'].
+   */
+  speak?: string[];
 }
 
 export interface QuizSummary {

@@ -1,10 +1,22 @@
 import { toPersianDigits } from '../../utils/persian';
 
-export function StarBadge({ stars, className = '' }: { stars: number; className?: string }) {
+const STAR_TONES = {
+  accent: 'bg-accent-soft text-accent',
+  onDark: 'bg-white/20 text-white',
+} as const;
+
+export function StarBadge({
+  stars,
+  className = '',
+  tone = 'accent',
+}: {
+  stars: number;
+  className?: string;
+  /** 'onDark' renders a translucent badge for colored headers. */
+  tone?: keyof typeof STAR_TONES;
+}) {
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-sm font-bold text-accent ${className}`}
-    >
+    <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-bold ${STAR_TONES[tone]} ${className}`}>
       <span aria-hidden="true">★</span>
       <span>{toPersianDigits(stars)}</span>
     </span>

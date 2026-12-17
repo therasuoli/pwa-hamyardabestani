@@ -3,6 +3,7 @@ import { generateMathQuiz } from '../../core/generators/math-generators';
 import { addStars, checkAchievements, recordAttempt } from '../../services/db';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { Dots } from '../../components/QuizRunner';
+import { playSequence, cancelSpeech, sfxCorrect, sfxWrong } from '../../services/audio';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
@@ -25,6 +26,13 @@ export function CountGamePage() {
   const question = questions[roundIdx];
 
   const finishRef = useRef<(() => Promise<void>) | null>(null);
+
+  // Speak the prompt of each new round ("چند نقطه می‌بینی؟").
+  useEffect(() => {
+    if (finished) return;
+    if (question?.speak?.length) void playSequence(question.speak);
+    return () => cancelSpeech();
+  }, [question, finished]);
 
   useEffect(() => {
     if (finished) return;
@@ -66,7 +74,12 @@ export function CountGamePage() {
     if (!question || finished) return;
     const isCorrect = optionIdx === question.answerIndex;
     const newScore = isCorrect ? correctCount + 1 : correctCount;
-    if (isCorrect) setCorrectCount(newScore);
+    if (isCorrect) {
+      setCorrectCount(newScore);
+      sfxCorrect();
+    } else {
+      sfxWrong();
+    }
 
     if (roundIdx + 1 >= questions.length) {
       void finish(newScore);
@@ -81,7 +94,8 @@ export function CountGamePage() {
     return (
       <div className="py-8 text-center">
         <Card className="animate-pop">
-          <p className="text-3xl font-black text-success">وقت تمام!</p>
+          <p className="text-5xl" aria-hidden="true">⏱️</p>
+          <p className="mt-2 text-3xl font-black text-success">وقت تمام!</p>
           <p className="mt-2 text-slate-600">
             {toPersianDigits(correctCount)} از {toPersianDigits(ROUNDS)} را درست شمردی — {toPersianDigits(finished.stars)} ستاره
           </p>
