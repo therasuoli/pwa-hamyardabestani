@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { TRACE_PASS_COVERAGE, findTraceLetter } from '../../content/handwriting';
+import { TRACE_LETTERS, TRACE_PASS_COVERAGE, findTraceLetter } from '../../content/handwriting';
 import { recordAttempt } from '../../services/db';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { cancelSpeech, playId, sfxCorrect, sfxTap, sfxWrong, speakLetter } from '../../services/audio';
@@ -28,6 +28,14 @@ export function TracePage() {
     return () => cancelSpeech();
   }, [letterId]);
 
+  // Moving to another letter (via "حرف بعدی") must start a fresh attempt.
+  useEffect(() => {
+    setCoverage(null);
+    setPassed(false);
+    setSaved(false);
+    setTries(0);
+  }, [letterId]);
+
   if (!letter) {
     return <Card className="mt-6 text-center text-slate-600">این حرف در مجموعه تمرین خط پیدا نشد.</Card>;
   }
@@ -42,6 +50,10 @@ export function TracePage() {
       </Card>
     );
   }
+
+  // Next letter in the fixed practice order (wraps around at the end).
+  const nextLetterId =
+    TRACE_LETTERS[(TRACE_LETTERS.findIndex((l) => l.id === letter.id) + 1) % TRACE_LETTERS.length]?.id;
 
   async function handleCheck(cov: number) {
     setCoverage(cov);
@@ -109,7 +121,7 @@ export function TracePage() {
             <Button variant="success" onClick={handleRetry}>
               دوباره بنویس
             </Button>
-            <Button variant="secondary" onClick={() => navigate('/handwriting')}>
+            <Button variant="secondary" onClick={() => navigate(`/handwriting/${nextLetterId}`)}>
               حرف بعدی
             </Button>
           </div>

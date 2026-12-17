@@ -68,6 +68,13 @@ export function AppShell() {
 
       <main className="flex-1 px-4 pb-28 pt-4">
         <Outlet />
+
+        <footer className="mt-8 border-t border-slate-100 pt-4 text-center">
+          <p className="text-xs font-bold text-slate-500">توسعه‌دهنده: هادی رسولی</p>
+          <p className="mt-1 text-[11px] leading-5 text-slate-400">
+            هشدار: این وب‌اپلیکیشن، کمک آموزشی جهت کمک به مربیان و والدین می‌باشد و جایگزین تحصیل حضوری در مدارس نیست.
+          </p>
+        </footer>
       </main>
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-10 mx-auto max-w-lg border-t border-slate-100 bg-white/95 backdrop-blur">

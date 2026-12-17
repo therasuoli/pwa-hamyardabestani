@@ -1,0 +1,88 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { GRADE_LABELS, dictationAudioId, dictationWordsForGrade } from '../../content/dictation';
+import { playId, sfxTap } from '../../services/audio';
+import { useActiveStudent } from '../../hooks/useActiveStudent';
+import { Card } from '../../components/ui/Card';
+import { Button } from '../../components/ui/Button';
+import { toPersianDigits } from '../../utils/persian';
+import { SpeakerIcon } from '../../components/QuizRunner';
+import type { Grade } from '../../types';
+
+const GRADES: Grade[] = [1, 2, 3, 4, 5, 6];
+
+export function DictationPage() {
+  const { student, loading } = useActiveStudent();
+  const [grade, setGrade] = useState<Grade>(student?.grade ?? 1);
+  const words = dictationWordsForGrade(grade);
+
+  if (loading) return <div className="py-16 text-center text-slate-400">در حال بارگذاری…</div>;
+
+  return (
+    <div>
+      <h1 className="text-2xl font-black text-slate-800">املا</h1>
+      <p className="mt-1 text-slate-500">
+        کلمه را با دقت گوش کن، بعد حرف‌به‌حرف بساز — مثل دیکته گرفتن، ولی با کاشی‌های حرف.
+      </p>
+
+      <div className="mt-3 flex items-center gap-2">
+        <span className="text-sm font-bold text-slate-500">پایه:</span>
+        {GRADES.map((g) => (
+          <button
+            key={g}
+            type="button"
+            onClick={() => {
+              sfxTap();
+              setGrade(g);
+            }}
+            className={`h-10 w-10 rounded-xl text-lg font-black transition ${
+              grade === g ? 'bg-primary text-white shadow' : 'bg-white text-slate-500 border border-slate-200'
+            }`}
+          >
+            {toPersianDigits(g)}
+          </button>
+        ))}
+        <span className="mr-auto text-xs font-bold text-slate-400">{GRADE_LABELS[grade]}</span>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {words.map((w) => (
+          <button
+            key={w.id}
+            type="button"
+            onClick={() => void playId(dictationAudioId(w))}
+            aria-label={`شنیدن کلمه ${w.word}`}
+            className="flex flex-col items-center rounded-2xl border border-slate-100 bg-white py-3 shadow-sm transition hover:border-primary-light active:scale-95"
+          >
+            <span className="text-2xl font-black text-slate-800">{w.word}</span>
+            <span className="mt-1 flex items-center gap-1 text-[11px] font-bold text-primary">
+              <SpeakerIcon className="h-4 w-4" />
+              گوش کن
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <Link to={`/dictation/quiz?grade=${grade}`} className="mt-5 block">
+        <Card className="flex items-center gap-3 border-0 bg-teal-50 shadow-card transition hover:shadow-md">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-teal-100 text-3xl" aria-hidden="true">
+            📝
+          </span>
+          <span className="flex-1">
+            <span className="block font-black text-slate-800">آزمون املا را شروع کن</span>
+            <span className="block text-sm text-slate-500">
+              {toPersianDigits(words.length)} کلمه برای پایه {GRADE_LABELS[grade]} — گوش کن و بساز
+            </span>
+          </span>
+          <span className="text-2xl text-slate-300" aria-hidden="true">‹</span>
+        </Card>
+      </Link>
+
+      <Card className="mt-4 bg-primary-soft">
+        <p className="text-sm font-bold text-primary">
+          اول با دقت گوش بده، بعد کاشی‌های حرف را به‌ترتیب بزن. حرف‌های اضافه هم هست — حواست باشد فقط حرف‌های درست را برداری!
+        </p>
+      </Card>
+    </div>
+  );
+}

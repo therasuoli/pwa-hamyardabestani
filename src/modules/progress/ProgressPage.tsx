@@ -29,6 +29,10 @@ function skillLabel(skill: string): string {
     const id = skill.split(':')[1];
     return `خط: ${id}`;
   }
+  if (skill.startsWith('dictation:grade-')) {
+    const g = Number(skill.split('grade-')[1]);
+    if (Number.isFinite(g)) return `املا پایه ${toPersianDigits(g)}`;
+  }
   return skill;
 }
 

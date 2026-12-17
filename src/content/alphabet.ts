@@ -90,4 +90,5 @@ export const MODULE_LABELS: Record<string, string> = {
   reading: 'خواندن',
   games: 'بازی‌ها',
   colors: 'رنگ‌ها و شکل‌ها',
+  dictation: 'املا',
 };

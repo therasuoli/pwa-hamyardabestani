@@ -3,6 +3,7 @@ import { numberAudioIds } from '../utils/number-audio';
 import { PERSIAN_ALPHABET } from '../content/alphabet';
 import { READING_WORDS } from '../content/reading-words';
 import { COLORS, SHAPES } from '../content/colors-shapes';
+import { DICTATION_WORDS } from '../content/dictation';
 
 // Re-exported for convenience: most call-sites only touch this module.
 export { numberAudioIds };
@@ -143,9 +144,11 @@ export function allAudioIds(): AudioId[] {
     'prompt-choose-product',
     'prompt-which-bigger',
     'prompt-listen',
+    'prompt-dict-listen',
     'op-plus',
     'op-minus',
     'op-times',
+    'op-divided',
     'op-equals',
     'op-and',
     'q-howmuch',
@@ -159,6 +162,7 @@ export function allAudioIds(): AudioId[] {
   for (const c of COLORS) ids.push(`color-${c.id}`, `prompt-tap-color-${c.id}`);
   for (const s of SHAPES) ids.push(`shape-${s.id}`, `prompt-find-shape-${s.id}`);
   ids.push('prompt-which-shape-color');
+  for (const w of DICTATION_WORDS) ids.push(`dict-${w.id}`);
   return ids;
 }
 

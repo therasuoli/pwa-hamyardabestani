@@ -5,10 +5,12 @@ import { Button } from '../../components/ui/Button';
 import { StarBadge } from '../../components/ui/StarBadge';
 import { toPersianDigits } from '../../utils/persian';
 import { playId, sfxTap } from '../../services/audio';
+import { GRADE_LABELS } from '../../content/dictation';
 
 const MODULES = [
   { to: '/alphabet', icon: '🔤', title: 'الفبای فارسی', subtitle: '۳۲ حرف با صدا و آزمون', color: 'bg-indigo-50', chip: 'bg-indigo-100' },
-  { to: '/math', icon: '🔢', title: 'ریاضی', subtitle: 'شمارش، جمع، تفریق، ضرب', color: 'bg-emerald-50', chip: 'bg-emerald-100' },
+  { to: '/math', icon: '🔢', title: 'ریاضی', subtitle: 'از شمارش تا تقسیم — پایه ۱ تا ۶', color: 'bg-emerald-50', chip: 'bg-emerald-100' },
+  { to: '/dictation', icon: '📝', title: 'املا', subtitle: 'گوش کن و کلمه را بساز', color: 'bg-teal-50', chip: 'bg-teal-100' },
   { to: '/colors', icon: '🎨', title: 'رنگ‌ها و شکل‌ها', subtitle: '۱۰ رنگ و ۸ شکل با صدا', color: 'bg-pink-50', chip: 'bg-pink-100' },
   { to: '/handwriting', icon: '✍️', title: 'خط‌نویسی', subtitle: 'حرف‌ها را با انگشت بنویس', color: 'bg-rose-50', chip: 'bg-rose-100' },
   { to: '/reading', icon: '📖', title: 'خواندن', subtitle: 'حرف گم‌شده کلمه‌ها را پیدا کن', color: 'bg-amber-50', chip: 'bg-amber-100' },
@@ -59,7 +61,7 @@ export function HomePage() {
           <div>
             <h1 className="text-2xl font-black">سلام {student.name}!</h1>
             <p className="mt-0.5 text-sm text-white/85">
-              امروز چه چیزی یاد می‌گیری؟ (پایه {toPersianDigits(student.grade)})
+              امروز چه چیزی یاد می‌گیری؟ (پایه {toPersianDigits(student.grade)} — {GRADE_LABELS[student.grade]})
             </p>
           </div>
         </div>

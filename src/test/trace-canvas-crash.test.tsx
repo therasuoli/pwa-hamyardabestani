@@ -83,4 +83,38 @@ describe('TraceCanvas — pointer drawing must never crash (regression)', () => 
     expect(traceCanvasSvg()).toBeTruthy();
     expect(svg.querySelectorAll('polyline').length).toBe(1);
   });
+
+  it('records a FAST TAP (pointerdown → pointerup with no re-render between) — the letter dots scenario', () => {
+    // Children tap the dots of ب ت ث ن پ ی within a single frame. The old
+    // implementation read the `current` STATE in handlePointerUp; when the
+    // tap completed before React re-rendered, that state was still [] and
+    // the tap silently vanished → «بررسی» always failed. The fix commits
+    // the stroke from the authoritative ref instead.
+    render(<TraceCanvas letter={findTraceLetter('be')!} onCheck={() => {}} />);
+    const svg = traceCanvasSvg();
+
+    fireEvent.pointerDown(svg, { pointerId: 1, clientX: 50, clientY: 99 });
+    fireEvent.pointerUp(svg, { pointerId: 1 });
+
+    expect(svg.querySelectorAll('polyline').length).toBe(1);
+    const points = svg.querySelector('polyline')?.getAttribute('points') ?? '';
+    // A one-point tap is duplicated so the polyline renders at all.
+    expect(points.split(' ').length).toBe(2);
+  });
+
+  it('keeps drawing across many moves without re-render pauses (final points never lost)', () => {
+    render(<TraceCanvas letter={ALEF} onCheck={() => {}} />);
+    const svg = traceCanvasSvg();
+
+    fireEvent.pointerDown(svg, { pointerId: 1, clientX: 10, clientY: 20 });
+    for (let i = 1; i <= 12; i++) {
+      fireEvent.pointerMove(svg, { pointerId: 1, clientX: 10 + i, clientY: 20 + i * 5 });
+      // deliberately NO re-render wait — burst of moves
+    }
+    fireEvent.pointerUp(svg, { pointerId: 1 });
+
+    const points = svg.querySelector('polyline')?.getAttribute('points') ?? '';
+    // All 13 points (1 down + 12 moves) must be committed — not truncated.
+    expect(points.split(' ').length).toBe(13);
+  });
 });

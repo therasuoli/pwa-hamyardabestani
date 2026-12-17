@@ -1,8 +1,8 @@
-export type Grade = 1 | 2 | 3;
+export type Grade = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type SkillId = string;
 
-export type ModuleName = 'alphabet' | 'handwriting' | 'math' | 'reading' | 'games' | 'colors';
+export type ModuleName = 'alphabet' | 'handwriting' | 'math' | 'reading' | 'games' | 'colors' | 'dictation';
 
 export interface Student {
   id?: number;

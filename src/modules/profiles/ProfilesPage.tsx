@@ -13,7 +13,7 @@ import type { Grade } from '../../types';
 
 const studentSchema = z.object({
   name: z.string().trim().min(2, 'نام باید حداقل ۲ حرف باشد').max(30, 'نام خیلی بلند است'),
-  grade: z.enum(['1', '2', '3']),
+  grade: z.enum(['1', '2', '3', '4', '5', '6']),
   pin: z
     .string()
     .refine((v) => v === '' || isValidPinFormat(v), 'رمز باید دقیقاً ۴ رقم باشد'),
@@ -27,7 +27,7 @@ export function ProfilesPage() {
 
   const [showForm, setShowForm] = useState(students?.length === 0);
   const [name, setName] = useState('');
-  const [grade, setGrade] = useState<'1' | '2' | '3'>('1');
+  const [grade, setGrade] = useState<Grade>(1);
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -140,12 +140,15 @@ export function ProfilesPage() {
               <select
                 id="student-grade"
                 value={grade}
-                onChange={(e) => setGrade(e.target.value as '1' | '2' | '3')}
+                onChange={(e) => setGrade(Number(e.target.value) as Grade)}
                 className="w-full rounded-xl border-2 border-slate-200 px-3 py-2.5 outline-none focus:border-primary"
               >
                 <option value="1">اول ابتدایی</option>
                 <option value="2">دوم ابتدایی</option>
                 <option value="3">سوم ابتدایی</option>
+                <option value="4">چهارم ابتدایی</option>
+                <option value="5">پنجم ابتدایی</option>
+                <option value="6">ششم ابتدایی</option>
               </select>
             </div>
             <div>

@@ -70,6 +70,16 @@ def parse_reading_words() -> list[str]:
     return pattern.findall(text)
 
 
+def parse_dictation_words() -> list[dict[str, str]]:
+    """Extract id/word pairs from src/content/dictation.ts."""
+    text = (SRC / "dictation.ts").read_text(encoding="utf-8")
+    pattern = re.compile(r"\{\s*id:\s*'([^']+)'\s*,\s*word:\s*'([^']+)'\s*,", re.UNICODE)
+    out = []
+    for m in pattern.finditer(text):
+        out.append({"id": m.group(1), "word": m.group(2)})
+    return out
+
+
 def parse_colors_shapes() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """Extract colors and shapes from src/content/colors-shapes.ts."""
     text = (SRC / "colors-shapes.ts").read_text(encoding="utf-8")
@@ -127,6 +137,7 @@ def build_jobs() -> dict[str, str]:
     jobs["op-plus"] = "به‌اضافهٔ"
     jobs["op-minus"] = "منهای"
     jobs["op-times"] = "ضرب‌در"
+    jobs["op-divided"] = "تقسیم بر"
     jobs["op-equals"] = "مساوی"
     jobs["op-and"] = "و"
 
@@ -141,6 +152,14 @@ def build_jobs() -> dict[str, str]:
     jobs["prompt-choose-product"] = "حاصل ضرب را انتخاب کن"
     jobs["prompt-which-bigger"] = "کدام عدد بزرگ‌تر است؟"
     jobs["prompt-listen"] = "گوش کن و حرف را پیدا کن"
+    jobs["prompt-dict-listen"] = "گوش کن و کلمه را بساز"
+
+    # Dictation (املا) module — one spoken word per dictation item.
+    dictation = parse_dictation_words()
+    if len(dictation) < 40:
+        sys.exit(f"expected at least 40 dictation words, parsed {len(dictation)} — check dictation.ts format")
+    for w in dictation:
+        jobs[f"dict-{w['id']}"] = w["word"]
 
     # Per-letter prompt variants (used by alphabet quiz skills).
     for l in letters:

@@ -9,18 +9,17 @@ interface TraceCanvasProps {
   onCheck: (coverage: number) => void;
 }
 
-function toViewBox(e: React.PointerEvent<SVGSVGElement>): Point {
-  const target = e.currentTarget as SVGSVGElement | null;
-  // currentTarget is null when React delivers the event outside its dispatch
-  // window — return a neutral point instead of crashing on getBoundingClientRect.
-  if (!target || typeof target.getBoundingClientRect !== 'function') {
-    return { x: 0, y: 0 };
-  }
-  const rect = target.getBoundingClientRect();
-  if (rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
+function toViewBoxWithRect(
+  clientX: number,
+  clientY: number,
+  rect: DOMRect | null,
+): Point {
+  // A null/zero rect (element detached, display:none, jsdom) must never
+  // produce NaN or a crash — fall back to a neutral point instead.
+  if (!rect || rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
   return {
-    x: ((e.clientX - rect.left) / rect.width) * TRACE_VIEWBOX.width,
-    y: ((e.clientY - rect.top) / rect.height) * TRACE_VIEWBOX.height,
+    x: ((clientX - rect.left) / rect.width) * TRACE_VIEWBOX.width,
+    y: ((clientY - rect.top) / rect.height) * TRACE_VIEWBOX.height,
   };
 }
 
@@ -32,19 +31,33 @@ function pointsAttr(pts: Point[]): string {
  * Handwriting tracing surface: dashed guide strokes + start markers for the
  * target letter, freehand capture via Pointer Events, and coverage-based
  * accuracy evaluation. The stroke dataset lives in content/handwriting.ts.
+ *
+ * Input reliability (regression-tested):
+ * - The in-progress stroke lives in a ref (`strokeRef`) — the authoritative
+ *   point list. React state can be stale between renders, which silently
+ *   DROPPED fast taps (the dots of ب ت ث ن پ ی) and lost the final points
+ *   of quick strokes.
+ * - The canvas rect is measured once per stroke at pointerdown, not on every
+ *   move — removes per-move layout reads and stays correct while the event
+ *   is still being dispatched (currentTarget can be null afterwards).
  */
 export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
   const [drawn, setDrawn] = useState<Point[][]>([]);
   const [current, setCurrent] = useState<Point[]>([]);
   const [targets, setTargets] = useState<Point[][]>([]);
-  const [strokeCount, setStrokeCount] = useState(0);
   const drawing = useRef(false);
+  /** Authoritative in-progress stroke — never stale, read at pointerup. */
+  const strokeRef = useRef<Point[]>([]);
+  /** Canvas rect measured once at pointerdown for the whole stroke. */
+  const rectRef = useRef<DOMRect | null>(null);
   const pathRefs = useRef<(SVGPathElement | null)[]>([]);
 
   useEffect(() => {
     setDrawn([]);
     setCurrent([]);
-    setStrokeCount(0);
+    strokeRef.current = [];
+    rectRef.current = null;
+    drawing.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [letter.id]);
 
@@ -71,48 +84,58 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
   }, [letter.id, letter.strokes.length]);
 
   function handlePointerDown(e: React.PointerEvent<SVGSVGElement>) {
+    const target = e.currentTarget as SVGSVGElement | null;
     try {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      target?.setPointerCapture(e.pointerId);
     } catch {
       // capture is best-effort — freehand drawing still works without it
     }
+    // Measure once per stroke: no layout reads on every pointermove.
+    rectRef.current =
+      target && typeof target.getBoundingClientRect === 'function'
+        ? target.getBoundingClientRect()
+        : null;
     drawing.current = true;
-    setCurrent([toViewBox(e)]);
+    const p = toViewBoxWithRect(e.clientX, e.clientY, rectRef.current);
+    strokeRef.current = [p];
+    setCurrent([p]);
   }
 
   function handlePointerMove(e: React.PointerEvent<SVGSVGElement>) {
     if (!drawing.current) return;
-    // Read the pointer position NOW, while the event is being dispatched.
-    // React may run the state updater below during the next render, when
-    // e.currentTarget is already null — calling toViewBox inside the updater
-    // crashed the whole page ("Cannot read properties of null").
-    const p = toViewBox(e);
+    // Compute the point NOW, while the event is being dispatched, from the
+    // rect captured at pointerdown — never inside a state updater, where
+    // React may run it after dispatch (currentTarget already null).
+    const p = toViewBoxWithRect(e.clientX, e.clientY, rectRef.current);
+    strokeRef.current = [...strokeRef.current, p];
     setCurrent((c) => [...c, p]);
   }
 
-  function handlePointerUp() {
+  /** Commit the in-progress stroke from the ref (authoritative, not state). */
+  function finishStroke() {
     if (!drawing.current) return;
     drawing.current = false;
-    if (current.length > 0) {
-      const pts = current.length === 1 ? [current[0], current[0]] : current;
-      setDrawn((d) => [...d, pts]);
-      setStrokeCount((n) => n + 1);
+    const pts = strokeRef.current;
+    strokeRef.current = [];
+    if (pts.length > 0) {
+      // A single-point stroke (quick tap — exactly how the letter dots are
+      // written) still needs two points so the polyline renders.
+      const committed = pts.length === 1 ? [pts[0], pts[0]] : pts;
+      setDrawn((d) => [...d, committed]);
     }
     setCurrent([]);
   }
 
   function handleUndo() {
     setDrawn((d) => d.slice(0, -1));
-    setStrokeCount((n) => Math.max(0, n - 1));
   }
 
   function handleClear() {
     setDrawn([]);
-    setStrokeCount(0);
   }
 
   function handleCheck() {
-    const all = [...drawn, ...(current.length > 0 ? [current] : [])];
+    const all = [...drawn, ...(strokeRef.current.length > 0 ? [strokeRef.current] : [])];
     const flatTargets = targets.flat();
     const coverage = coverageOfTargets(flatTargets, all, TRACE_TOLERANCE);
     onCheck(coverage);
@@ -134,8 +157,8 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
         }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
+        onPointerUp={finishStroke}
+        onPointerCancel={finishStroke}
         role="img"
         aria-label={`نوشتن حرف ${letter.name}`}
       >
@@ -182,7 +205,7 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
           <button
             type="button"
             onClick={handleUndo}
-            disabled={strokeCount === 0}
+            disabled={drawn.length === 0}
             className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-600 disabled:opacity-40"
           >
             برگردان
@@ -190,7 +213,7 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
           <button
             type="button"
             onClick={handleClear}
-            disabled={strokeCount === 0}
+            disabled={drawn.length === 0}
             className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-600 disabled:opacity-40"
           >
             پاک کردن

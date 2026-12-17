@@ -16,7 +16,7 @@ export function MathQuizPage() {
   const navigate = useNavigate();
   const { student, loading } = useActiveStudent();
   const gradeParam = Number(params.get('grade')) as Grade;
-  const grade: Grade = [1, 2, 3].includes(gradeParam) ? gradeParam : (student?.grade ?? 1);
+  const grade: Grade = [1, 2, 3, 4, 5, 6].includes(gradeParam) ? gradeParam : (student?.grade ?? 1);
   const skillParam = params.get('skill') as MathSkill | null;
   const skill: MathSkill =
     skillParam && MATH_SKILLS_BY_GRADE[grade].includes(skillParam) ? skillParam : 'addition';

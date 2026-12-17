@@ -18,10 +18,10 @@ export function MathPage() {
   return (
     <div>
       <h1 className="text-2xl font-black text-slate-800">ریاضی</h1>
-      <p className="mt-1 text-slate-500">یک مهارت انتخاب کن — هر آزمون {toPersianDigits(10)} سؤال دارد.</p>
+      <p className="mt-1 text-slate-500">پایه‌ی کلاست را انتخاب کن، بعد یک مهارت را شروع کن — هر آزمون {toPersianDigits(10)} سؤال دارد.</p>
       <div className="mt-3 flex items-center gap-2">
         <span className="text-sm font-bold text-slate-500">پایه:</span>
-        {([1, 2, 3] as Grade[]).map((g) => (
+        {([1, 2, 3, 4, 5, 6] as Grade[]).map((g) => (
           <button
             key={g}
             type="button"

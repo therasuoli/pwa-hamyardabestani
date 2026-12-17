@@ -8,14 +8,19 @@
 
 **اپلیکیشن وب آموزشی، رایگان، متن‌باز و کاملاً آفلاین برای دانش‌آموزان ابتدایی ایران** — بازنویسی وبِ اپ اندرویدی «همیار دبستانی» (تقدیم‌شده به یاد مرحوم عبدالعزیز رسولی).
 
+**توسعه‌دهنده / Developer: هادی رسولی (Hadi Rasouli)**
+
+> هشدار / Notice: این وب‌اپلیکیشن، کمک آموزشی جهت کمک به مربیان و والدین می‌باشد و جایگزین تحصیل حضوری در مدارس نیست. — This web application is an educational aid for teachers and parents; it is not a replacement for in-person schooling.
+
 > 📖 این سند انگلیسی است؛ نسخه کامل فارسی: [README.fa.md](README.fa.md)
 
 ## Features
 
 - **Persian Alphabet** — all 32 letters, the four positional forms (with ZWJ), sample words, and a 10-question quiz with 5 question types
-- **Persian audio & speech (v0.2)** — offline bundled neural Persian voice: 315 MP3 clips covering every letter name, sample word, reading word, numbers 0–100 + hundreds + ۱۰۰۰, quiz prompt templates and encouragement phrases; spoken quiz questions with replay button (`scripts/generate-audio.py` regenerates the set)
-- **Mathematics** — counting, addition, subtraction, multiplication and comparison, generated deterministically per grade (1–3), plus a tap-to-hear «اعداد را بشناس» number explorer
-- **Handwriting Studio** — original SVG stroke tracing with start point, direction arrow and coverage-based accuracy (12 letters in v0.1)
+- **Persian audio & speech (v0.2, extended in v0.4)** — offline bundled neural Persian voice: 365 MP3 clips covering every letter name, sample word, reading word, dictation word, numbers 0–100 + hundreds + ۱۰۰۰, quiz prompt templates and encouragement phrases; spoken quiz questions with replay button (`scripts/generate-audio.py` regenerates the set)
+- **Mathematics (grades 1–6)** — per-grade question generation: counting and sums within 10 (grade 1) up to two-digit × two-digit multiplication and division with two-digit divisors (grade 6), plus a tap-to-hear «اعداد را بشناس» number explorer
+- **Dictation / املا (v0.4)** — interactive «listen and build» spelling: 48 hand-authored words (8 per grade), each spoken in Persian; the child assembles the word from letter tiles with 2 hidden confusable-letter distractors (ب/پ، س/ص …), wrong builds shake and reset, correct builds get spoken praise
+- **Handwriting Studio** — original SVG stroke tracing with start point, direction arrow and coverage-based accuracy (12 letters in v0.1); v0.4 fixes lost fast taps (letter dots) and stroke lag
 - **Reading** — find-the-missing-letter word builder with helpful hints, plus a tap-to-listen word list
 - **Games** — new listening game («گوش کن و پیدا کن»), memory match and a timed counting game, all with sound feedback
 - **Colors & shapes (v0.3)** — 10 colors and 8 shapes with spoken Persian names, plus a three-skill quiz rendered with visual swatch/SVG options

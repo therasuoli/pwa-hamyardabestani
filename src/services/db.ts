@@ -35,7 +35,7 @@ export const db = new HamyarDB();
 
 export interface AddStudentInput {
   name: string;
-  grade: 1 | 2 | 3;
+  grade: 1 | 2 | 3 | 4 | 5 | 6;
   pinHash?: string;
   pinSalt?: string;
 }

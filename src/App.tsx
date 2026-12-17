@@ -14,6 +14,8 @@ import { MathPage } from './modules/math/MathPage';
 import { MathQuizPage } from './modules/math/MathQuizPage';
 import { ReadingPage } from './modules/reading/ReadingPage';
 import { ReadingQuizPage } from './modules/reading/ReadingQuizPage';
+import { DictationPage } from './modules/dictation/DictationPage';
+import { DictationQuizPage } from './modules/dictation/DictationQuizPage';
 import { ColorsPage } from './modules/colors/ColorsPage';
 import { ColorsQuizPage } from './modules/colors/ColorsQuizPage';
 import { GamesPage } from './modules/games/GamesPage';
@@ -62,6 +64,8 @@ export default function App() {
           <Route path="/math/numbers" element={<NumbersPage />} />
           <Route path="/reading" element={<ReadingPage />} />
           <Route path="/reading/quiz" element={<ReadingQuizPage />} />
+          <Route path="/dictation" element={<DictationPage />} />
+          <Route path="/dictation/quiz" element={<DictationQuizPage />} />
           <Route path="/colors" element={<ColorsPage />} />
           <Route path="/colors/quiz" element={<ColorsQuizPage />} />
           <Route path="/games" element={<GamesPage />} />
