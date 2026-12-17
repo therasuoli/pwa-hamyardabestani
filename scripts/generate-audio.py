@@ -70,6 +70,26 @@ def parse_reading_words() -> list[str]:
     return pattern.findall(text)
 
 
+def parse_colors_shapes() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """Extract colors and shapes from src/content/colors-shapes.ts."""
+    text = (SRC / "colors-shapes.ts").read_text(encoding="utf-8")
+
+    color_pattern = re.compile(
+        r"\{\s*id:\s*'([^']+)'\s*,\s*name:\s*'([^']+)'\s*,\s*nameLatin:\s*'([^']+)'\s*,"
+        r"\s*hex:\s*'[^']+'\s*,\s*softBg:\s*'[^']+'\s*\}",
+        re.UNICODE,
+    )
+    colors = [
+        {"id": m.group(1), "name": m.group(2)}
+        for m in color_pattern.finditer(text[: text.index("export interface ShapeDef")])
+    ]
+
+    shape_pattern = re.compile(r"\{\s*id:\s*'([^']+)'\s*,\s*name:\s*'([^']+)'\s*,\s*nameLatin:", re.UNICODE)
+    shapes_text = text[text.index("export const SHAPES") :]
+    shapes = [{"id": m.group(1), "name": m.group(2)} for m in shape_pattern.finditer(shapes_text)]
+    return colors, shapes
+
+
 FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹"
 
 
@@ -127,6 +147,20 @@ def build_jobs() -> dict[str, str]:
         jobs[f"prompt-find-letter-{l['id']}"] = f"کدام حرف {l['name']} است؟"
         jobs[f"prompt-first-letter-{l['id']}"] = f"حرف اولِ کلمهٔ {l['exampleWord']} کدام است؟"
 
+    # Colors & shapes module (rang-ha va shkel-ha).
+    colors, shapes = parse_colors_shapes()
+    if len(colors) != 10:
+        sys.exit(f"expected 10 colors, parsed {len(colors)} — check colors-shapes.ts format")
+    if len(shapes) != 8:
+        sys.exit(f"expected 8 shapes, parsed {len(shapes)} — check colors-shapes.ts format")
+    for c in colors:
+        jobs[f"color-{c['id']}"] = c["name"]
+        jobs[f"prompt-tap-color-{c['id']}"] = f"روی رنگِ {c['name']} بزن"
+    for s in shapes:
+        jobs[f"shape-{s['id']}"] = s["name"]
+        jobs[f"prompt-find-shape-{s['id']}"] = f"شکلِ {s['name']} را پیدا کن"
+    jobs["prompt-which-shape-color"] = "کدام شکل، این رنگ را دارد؟"
+
     # Feedback & UI phrases.
     jobs["fx-praise-1"] = "آفرین!"
     jobs["fx-praise-2"] = "عالی بود!"
@@ -144,8 +178,10 @@ def build_jobs() -> dict[str, str]:
 # ------------------------------------------------------------- rendering
 
 
-async def render_one(sem: asyncio.Semaphore, audio_id: str, text: str, out_dir: Path) -> tuple[str, str]:
+async def render_one(sem: asyncio.Semaphore, audio_id: str, text: str, out_dir: Path, only_missing: bool) -> tuple[str, str]:
     path = out_dir / f"{audio_id}.mp3"
+    if only_missing and path.exists() and path.stat().st_size > 300:
+        return audio_id, "ok"
     async with sem:
         for attempt in (1, 2, 3):
             try:
@@ -164,11 +200,12 @@ async def render_one(sem: asyncio.Semaphore, audio_id: str, text: str, out_dir: 
 async def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     jobs = build_jobs()
+    only_missing = "--only-missing" in sys.argv
     print(f"Generating {len(jobs)} audio files with voice {VOICE} …")
 
     sem = asyncio.Semaphore(CONCURRENCY)
     results = await asyncio.gather(
-        *(render_one(sem, audio_id, text, OUT) for audio_id, text in jobs.items())
+        *(render_one(sem, audio_id, text, OUT, only_missing) for audio_id, text in jobs.items())
     )
 
     failed = [rid for rid, status in results if status == "failed"]

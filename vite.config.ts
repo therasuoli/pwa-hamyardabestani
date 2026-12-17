@@ -11,8 +11,11 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
-      injectRegister: 'auto',
+      // 'prompt' + manual registration (src/components/PwaUpdateBanner.tsx):
+      // when a new build ships, an in-app banner lets the user switch to it
+      // with one tap instead of silently waiting for the next visit.
+      registerType: 'prompt',
+      injectRegister: null,
       includeAssets: ['favicon.svg'],
       manifest: {
         name: 'همیار دبستانی',
@@ -34,9 +37,24 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: `${BASE}index.html`,
-        // mp3: the bundled Persian audio set must work fully offline.
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,mp3}'],
-        // audio clips are small (few KB each); keep the default per-file cap.
+        // Audio (~4 MB, 315 clips) is NOT precached: precaching it made every
+        // update download the whole set again (slow installs, update failures
+        // on flaky networks → users stuck on old versions). Instead, clips
+        // are cached on first use (CacheFirst) and pre-warmed in the
+        // background by warmAudioCache() — offline audio still works after
+        // the first minutes of play, and app updates stay small and fast.
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        runtimeCaching: [
+          {
+            urlPattern: /\/audio\/[^?]+\.mp3$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'hamyar-audio',
+              expiration: { maxEntries: 500, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
     }),
   ],

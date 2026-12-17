@@ -2,7 +2,7 @@
   "name": "hamyar-dabestani",
   "description": "اپلیکیشن آموزشی رایگان و آفلاین برای دانش‌آموزان ابتدایی — الفبا، ریاضی، خوشنویسی و بازی‌های یادگیری",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

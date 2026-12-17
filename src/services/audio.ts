@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 import { numberAudioIds } from '../utils/number-audio';
+import { PERSIAN_ALPHABET } from '../content/alphabet';
+import { READING_WORDS } from '../content/reading-words';
+import { COLORS, SHAPES } from '../content/colors-shapes';
 
 // Re-exported for convenience: most call-sites only touch this module.
 export { numberAudioIds };
@@ -85,6 +88,107 @@ export const useAudioSettings = create<AudioSettings>((set, get) => ({
     persist(get());
   },
 }));
+
+/* ------------------------------------------------------------------ */
+/* Audio unlock (mobile autoplay policies) & background warm-up         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A 20 ms silent WAV (data URI). Playing it once from a user-gesture
+ * handler "unlocks" HTMLAudio playback on iOS/Safari and resumes the
+ * Web Audio context — afterwards every bundled clip can play freely.
+ */
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRmQBAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
+
+let unlocked = false;
+
+/** Must be called from a real user gesture (pointerdown/keydown). */
+export function unlockAudioOnce(): void {
+  if (unlocked) return;
+  unlocked = true;
+  getCtx(); // create + resume the Web Audio context inside the gesture
+  try {
+    const el = new Audio(SILENT_WAV_DATA_URI);
+    el.volume = 0;
+    const played = el.play();
+    if (played && typeof played.then === 'function') {
+      void played.then(() => el.pause()).catch(() => {});
+    }
+  } catch {
+    // unlock is best-effort — playback still works on modern browsers
+  }
+}
+
+/** Install one-time gesture listeners that unlock audio playback. */
+export function setupAudioUnlock(): void {
+  if (typeof window === 'undefined') return;
+  window.addEventListener('pointerdown', unlockAudioOnce, { once: true, capture: true });
+  window.addEventListener('keydown', unlockAudioOnce, { once: true, capture: true });
+}
+
+/** Every bundled audio id (used to pre-warm the offline audio cache). */
+export function allAudioIds(): AudioId[] {
+  const ids: AudioId[] = [...PRAISE_IDS, ...TRY_AGAIN_IDS];
+  ids.push(
+    'fx-done',
+    'fx-great',
+    'fx-welcome',
+    'prompt-letter-name',
+    'prompt-next-letter',
+    'prompt-missing-letter',
+    'prompt-count-dots',
+    'prompt-choose-sum',
+    'prompt-choose-difference',
+    'prompt-choose-product',
+    'prompt-which-bigger',
+    'prompt-listen',
+    'op-plus',
+    'op-minus',
+    'op-times',
+    'op-equals',
+    'op-and',
+    'q-howmuch',
+  );
+  for (let n = 0; n <= 100; n++) ids.push(`num-${n}`);
+  for (const n of [200, 300, 400, 500, 600, 700, 800, 900, 1000]) ids.push(`num-${n}`);
+  for (let i = 0; i < READING_WORDS.length; i++) ids.push(`read-${i}`);
+  for (const l of PERSIAN_ALPHABET) {
+    ids.push(`letter-${l.id}`, `word-${l.id}`, `prompt-find-letter-${l.id}`, `prompt-first-letter-${l.id}`);
+  }
+  for (const c of COLORS) ids.push(`color-${c.id}`, `prompt-tap-color-${c.id}`);
+  for (const s of SHAPES) ids.push(`shape-${s.id}`, `prompt-find-shape-${s.id}`);
+  ids.push('prompt-which-shape-color');
+  return ids;
+}
+
+/**
+ * Pre-fetch every bundled clip into the service-worker's runtime audio
+ * cache so the app is fully audible offline. Runs in small background
+ * chunks and stops quietly when offline. Safe to call once per session.
+ */
+export async function warmAudioCache(): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  // Only useful when a service worker is controlling the page (it owns the cache).
+  if (typeof navigator !== 'undefined' && !navigator.serviceWorker?.controller) return;
+  try {
+    const cache = await caches.open('hamyar-audio');
+    for (const id of allAudioIds()) {
+      const url = audioUrl(id);
+      const hit = await cache.match(url);
+      if (hit) continue;
+      try {
+        await fetch(url);
+      } catch {
+        return; // went offline mid-warm-up
+      }
+      await new Promise((r) => setTimeout(r, 40)); // stay gentle on slow networks
+    }
+  } catch {
+    // cache API unavailable — nothing to warm
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* File playback                                                       */

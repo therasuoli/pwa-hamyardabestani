@@ -2,7 +2,7 @@ export type Grade = 1 | 2 | 3;
 
 export type SkillId = string;
 
-export type ModuleName = 'alphabet' | 'handwriting' | 'math' | 'reading' | 'games';
+export type ModuleName = 'alphabet' | 'handwriting' | 'math' | 'reading' | 'games' | 'colors';
 
 export interface Student {
   id?: number;
@@ -65,6 +65,15 @@ export interface AchievementDef {
 
 export type PromptKind = 'text' | 'letter' | 'dots' | 'expression' | 'word';
 
+/**
+ * How quiz options should be rendered:
+ * - 'text' (default): the option string itself, as large text.
+ * - 'color': optionMedia[i] is a hex swatch color.
+ * - 'shape': optionMedia[i] is a shape id (neutral fill).
+ * - 'shape-color': optionMedia[i] is "<shapeId>:<hex>".
+ */
+export type OptionKind = 'text' | 'color' | 'shape' | 'shape-color';
+
 export interface QuizQuestion {
   id: string;
   skill: SkillId;
@@ -76,6 +85,10 @@ export interface QuizQuestion {
   dotsCount?: number;
   options: string[];
   answerIndex: number;
+  /** Visual rendering mode of the options (default 'text'). */
+  optionKind?: OptionKind;
+  /** Per-option media (hex / shape id / "shapeId:hex") aligned with options. */
+  optionMedia?: string[];
   hint?: string;
   /**
    * Audio-id sequence spoken for this question (bundled MP3s, see

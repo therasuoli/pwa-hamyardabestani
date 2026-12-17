@@ -1,5 +1,8 @@
+import { useEffect } from 'react';
 import { HashRouter, Link, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { PwaUpdateBanner } from './components/PwaUpdateBanner';
+import { warmAudioCache } from './services/audio';
 import { HomePage } from './modules/home/HomePage';
 import { ProfilesPage } from './modules/profiles/ProfilesPage';
 import { AlphabetPage } from './modules/alphabet/AlphabetPage';
@@ -11,6 +14,8 @@ import { MathPage } from './modules/math/MathPage';
 import { MathQuizPage } from './modules/math/MathQuizPage';
 import { ReadingPage } from './modules/reading/ReadingPage';
 import { ReadingQuizPage } from './modules/reading/ReadingQuizPage';
+import { ColorsPage } from './modules/colors/ColorsPage';
+import { ColorsQuizPage } from './modules/colors/ColorsQuizPage';
 import { GamesPage } from './modules/games/GamesPage';
 import { MemoryGamePage } from './modules/games/MemoryGamePage';
 import { CountGamePage } from './modules/games/CountGamePage';
@@ -33,8 +38,16 @@ function NotFoundPage() {
 }
 
 export default function App() {
+  // After 6 s (let the UI settle) start pre-caching the full audio set so
+  // the app is fully audible offline; runs only once per session.
+  useEffect(() => {
+    const timer = window.setTimeout(() => void warmAudioCache(), 6000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
     <HashRouter>
+      <PwaUpdateBanner />
       <Routes>
         <Route element={<AppShell />}>
           <Route path="/" element={<HomePage />} />
@@ -49,6 +62,8 @@ export default function App() {
           <Route path="/math/numbers" element={<NumbersPage />} />
           <Route path="/reading" element={<ReadingPage />} />
           <Route path="/reading/quiz" element={<ReadingQuizPage />} />
+          <Route path="/colors" element={<ColorsPage />} />
+          <Route path="/colors/quiz" element={<ColorsQuizPage />} />
           <Route path="/games" element={<GamesPage />} />
           <Route path="/games/memory" element={<MemoryGamePage />} />
           <Route path="/games/count" element={<CountGamePage />} />

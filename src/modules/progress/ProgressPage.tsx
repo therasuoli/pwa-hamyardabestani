@@ -18,6 +18,9 @@ const SKILL_LABELS: Record<string, string> = {
   'next-letter': 'ترتیب الفبا',
   'first-letter-of-word': 'حرف اول کلمه',
   'missing-letter': 'حرف گم‌شده',
+  'find-color': 'پیدا کردن رنگ',
+  'find-shape': 'شناخت شکل‌ها',
+  'shape-color-match': 'ترکیب شکل و رنگ',
 };
 
 function skillLabel(skill: string): string {

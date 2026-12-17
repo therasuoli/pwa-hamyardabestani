@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ModuleName, QuizQuestion, QuizSummary } from '../types';
+import { shapeById } from '../content/colors-shapes';
 import { addStars, checkAchievements, recordAttempt } from '../services/db';
 import {
   cancelSpeech,
@@ -111,6 +112,48 @@ function mulberrySeed(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** Neutral fill for "find the shape" options. */
+const SHAPE_NEUTRAL_FILL = '#94a3b8';
+
+/**
+ * Render one quiz option according to the question's optionKind:
+ * a color swatch, a shape glyph (optionally filled with a color), or text.
+ */
+export function OptionContent({ question, index }: { question: QuizQuestion; index: number }) {
+  const option = question.options[index];
+  const media = question.optionMedia?.[index];
+  const kind = question.optionKind ?? 'text';
+
+  if (kind === 'color') {
+    return (
+      <span
+        aria-hidden="true"
+        className="mx-auto block h-14 w-14 rounded-2xl ring-2 ring-slate-200 ring-inset"
+        style={{ backgroundColor: media ?? '#ffffff' }}
+      />
+    );
+  }
+
+  if (kind === 'shape' || kind === 'shape-color') {
+    const [shapeId, hex] = (media ?? `${option}:`).split(':');
+    const shape = shapeById(shapeId);
+    const fill = kind === 'shape-color' && hex ? hex : SHAPE_NEUTRAL_FILL;
+    return (
+      <svg
+        viewBox="0 0 100 100"
+        className="mx-auto h-16 w-16"
+        style={{ fill }}
+        role="img"
+        aria-label={option}
+        // Static, app-authored SVG inner markup from content/colors-shapes.ts.
+        dangerouslySetInnerHTML={{ __html: shape?.svg ?? '<circle cx="50" cy="50" r="38"/>' }}
+      />
+    );
+  }
+
+  return <>{option}</>;
 }
 
 interface QuizRunnerProps {
@@ -293,6 +336,7 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
         {question.options.map((option, i) => {
           const isCorrect = selected === i && i === question.answerIndex;
           const isWrong = wrongIdx === i;
+          const visual = question.optionKind && question.optionKind !== 'text';
           let cls = 'border-slate-200 bg-white hover:border-primary-light';
           if (isCorrect) cls = 'border-success bg-success text-white';
           else if (isWrong) cls = 'border-danger bg-danger text-white animate-shake';
@@ -303,9 +347,10 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
               type="button"
               onClick={() => handleSelect(i)}
               disabled={wrongIdx !== null || (selected !== null && selected !== i)}
-              className={`min-h-20 rounded-3xl border-2 px-3 py-3 text-3xl font-black shadow-sm transition active:scale-95 ${cls}`}
+              aria-label={visual ? option : undefined}
+              className={`flex min-h-20 items-center justify-center rounded-3xl border-2 px-3 py-3 text-3xl font-black shadow-sm transition active:scale-95 ${cls}`}
             >
-              {option}
+              <OptionContent question={question} index={i} />
             </button>
           );
         })}

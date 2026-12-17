@@ -89,4 +89,5 @@ export const MODULE_LABELS: Record<string, string> = {
   math: 'ریاضی',
   reading: 'خواندن',
   games: 'بازی‌ها',
+  colors: 'رنگ‌ها و شکل‌ها',
 };
