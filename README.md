@@ -1,0 +1,62 @@
+<div dir="rtl" lang="fa">
+
+# همیار دبستانی 📚
+
+[![CI](https://github.com/therasuoli/pwa-hamyardabestani/actions/workflows/ci.yml/badge.svg)](https://github.com/therasuoli/pwa-hamyardabestani/actions/workflows/ci.yml)
+[![Deploy](https://github.com/therasuoli/pwa-hamyardabestani/actions/workflows/deploy.yml/badge.svg)](https://github.com/therasuoli/pwa-hamyardabestani/actions/workflows/deploy.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+**اپلیکیشن وب آموزشی، رایگان، متن‌باز و کاملاً آفلاین برای دانش‌آموزان ابتدایی ایران** — بازنویسی وبِ اپ اندرویدی «همیار دبستانی» (تقدیم‌شده به یاد مرحوم عبدالعزیز رسولی).
+
+> 📖 این سند انگلیسی است؛ نسخه کامل فارسی: [README.fa.md](README.fa.md)
+
+## Features
+
+- **Persian Alphabet** — all 32 letters, the four positional forms (with ZWJ), sample words, and a 10-question quiz with 5 question types
+- **Mathematics** — counting, addition, subtraction, multiplication and comparison, generated deterministically per grade (1–3)
+- **Handwriting Studio** — original SVG stroke tracing with start point, direction arrow and coverage-based accuracy (12 letters in v0.1)
+- **Reading** — find-the-missing-letter word builder with helpful hints
+- **Games** — memory match and a timed counting game
+- **Adaptive learning engine** — deterministic mastery scoring (0–100) + spaced-repetition scheduling (SM-2 inspired)
+- **Multi-student profiles** — with an optional parent PIN (hashed with SHA-256, never stored in plaintext)
+- **Parent dashboard** — per-module accuracy, star totals, JSON backup/restore
+- **Offline-first PWA** — installable, bundled Vazirmatn font, everything stored locally in IndexedDB
+- **RTL, Persian-first UI** — Persian digits everywhere, kid-friendly design
+
+## Live app
+
+After the first successful deploy:
+`https://therasuoli.github.io/pwa-hamyardabestani/`
+
+## Tech stack
+
+React 18 · TypeScript (strict) · Vite · Tailwind CSS · Dexie (IndexedDB) · Zustand · Zod · vite-plugin-pwa · Vitest + Testing Library
+
+## Quickstart
+
+```bash
+npm install
+npm run dev        # http://localhost:5173/pwa-hamyardabestani/
+npm test           # unit + integration tests
+npm run build      # typecheck + production build (dist/)
+```
+
+## Repository layout
+
+```
+src/
+├── components/   AppShell, QuizRunner, TraceCanvas, ui/*
+├── core/         learning-engine, srs, scoring, generators/*
+├── content/      alphabet (32 letters), handwriting strokes, reading words
+├── services/     Dexie database + export/import
+├── modules/      one folder per learning module
+├── utils/        persian text, seeded RNG, crypto, trace geometry
+└── test/         integration tests (fake-indexeddb)
+docs/             PRD, architecture, research, license, test strategy, roadmap
+```
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) (English) — PRs welcome. License: [MIT](LICENSE) · third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · design docs in [`docs/`](docs).
+
+</div>
