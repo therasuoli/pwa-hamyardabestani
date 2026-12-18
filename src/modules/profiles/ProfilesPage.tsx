@@ -1,19 +1,27 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { z } from 'zod';
 import { useNavigate } from 'react-router-dom';
 import { db, addStudent, deleteStudent } from '../../services/db';
 import { useAppStore } from '../../store/app-store';
 import { hashPin, isValidPinFormat, randomSalt } from '../../utils/crypto';
+import { friendlyStorageError, withTimeout } from '../../utils/async';
 import { toPersianDigits } from '../../utils/persian';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StarBadge } from '../../components/ui/StarBadge';
 import type { Grade } from '../../types';
 
+/** Give slow/locked IndexedDB operations at most 10 seconds before failing loudly. */
+const DB_TIMEOUT_MS = 10_000;
+
 const studentSchema = z.object({
   name: z.string().trim().min(2, 'نام باید حداقل ۲ حرف باشد').max(30, 'نام خیلی بلند است'),
-  grade: z.enum(['1', '2', '3', '4', '5', '6']),
+  // Grade is stored as a NUMBER in component state (the select uses
+  // setGrade(Number(...)) for grades 1–6). The old schema used z.enum of
+  // STRINGS, so EVERY submit failed validation with a raw English Zod
+  // message — «خطا در بخش ساخت پروفایل». Keep it numeric.
+  grade: z.number().int().min(1, 'پایه را انتخاب کن').max(6, 'پایه را انتخاب کن'),
   pin: z
     .string()
     .refine((v) => v === '' || isValidPinFormat(v), 'رمز باید دقیقاً ۴ رقم باشد'),
@@ -23,9 +31,24 @@ export function ProfilesPage() {
   const navigate = useNavigate();
   const activeStudentId = useAppStore((s) => s.activeStudentId);
   const setActiveStudent = useAppStore((s) => s.setActiveStudent);
-  const students = useLiveQuery(() => db.students.toArray(), []);
+  const students = useLiveQuery(async () => {
+    try {
+      return await db.students.toArray();
+    } catch (err) {
+      // Keep the page usable even when IndexedDB is blocked or unavailable.
+      console.warn('[hamyar] students query failed:', err);
+      return [];
+    }
+  }, []);
 
-  const [showForm, setShowForm] = useState(students?.length === 0);
+  const [showForm, setShowForm] = useState(false);
+  // Auto-open the creation form for brand-new users. The previous
+  // `useState(students?.length === 0)` always evaluated while students was
+  // still undefined (liveQuery had not resolved yet), so the form never
+  // auto-opened — a first-time child just saw a lonely button.
+  useEffect(() => {
+    if (students !== undefined && students.length === 0) setShowForm(true);
+  }, [students]);
   const [name, setName] = useState('');
   const [grade, setGrade] = useState<Grade>(1);
   const [pin, setPin] = useState('');
@@ -47,17 +70,24 @@ export function ProfilesPage() {
         pinSalt = randomSalt();
         pinHash = await hashPin(parsed.data.pin, pinSalt);
       }
-      const student = await addStudent({
-        name: parsed.data.name,
-        grade: Number(parsed.data.grade) as Grade,
-        pinHash,
-        pinSalt,
-      });
+      const student = await withTimeout(
+        addStudent({
+          name: parsed.data.name,
+          grade: parsed.data.grade as Grade,
+          pinHash,
+          pinSalt,
+        }),
+        DB_TIMEOUT_MS,
+        'ساخت پروفایل بیش از حد طول کشید',
+      );
       setActiveStudent(student.id ?? null);
       setName('');
       setPin('');
       setShowForm(false);
       navigate('/');
+    } catch (err) {
+      // The student sees a clear Persian message instead of a silent failure.
+      setError(friendlyStorageError(err));
     } finally {
       setBusy(false);
     }
@@ -65,8 +95,12 @@ export function ProfilesPage() {
 
   async function handleDelete(id: number) {
     if (!window.confirm('همه اطلاعات این دانش‌آموز پاک می‌شود. مطمئنی؟')) return;
-    await deleteStudent(id);
-    if (activeStudentId === id) setActiveStudent(null);
+    try {
+      await withTimeout(deleteStudent(id), DB_TIMEOUT_MS, 'حذف پروفایل بیش از حد طول کشید');
+      if (activeStudentId === id) setActiveStudent(null);
+    } catch (err) {
+      window.alert(friendlyStorageError(err));
+    }
   }
 
   return (
