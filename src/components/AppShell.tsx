@@ -2,13 +2,23 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useActiveStudent } from '../hooks/useActiveStudent';
 import { StarBadge } from './ui/StarBadge';
 import { AudioHintToast } from './AudioHintToast';
+import { AiBadge, TabIcon, type TabIconName } from './ui/TabIcon';
 
-const TABS = [
-  { to: '/', label: 'خانه', icon: '🏠' },
-  { to: '/games', label: 'بازی‌ها', icon: '🎮' },
-  { to: '/progress', label: 'پیشرفت', icon: '📊' },
-  { to: '/parent', label: 'والدین', icon: '👪' },
-  { to: '/settings', label: 'تنظیمات', icon: '⚙️' },
+interface Tab {
+  to: string;
+  label: string;
+  icon: TabIconName;
+  /** The smart-assistant tab is drawn as a raised gradient button. */
+  ai?: boolean;
+}
+
+const TABS: Tab[] = [
+  { to: '/', label: 'خانه', icon: 'home' },
+  { to: '/games', label: 'بازی‌ها', icon: 'games' },
+  { to: '/assistant', label: 'دانشیار هوشمند', icon: 'assistant', ai: true },
+  { to: '/progress', label: 'پیشرفت', icon: 'progress' },
+  { to: '/parent', label: 'والدین', icon: 'parent' },
+  { to: '/settings', label: 'تنظیمات', icon: 'settings' },
 ];
 
 export function AppShell() {
@@ -80,33 +90,59 @@ export function AppShell() {
       </main>
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-10 mx-auto max-w-lg border-t border-slate-100 bg-white/95 backdrop-blur">
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-6">
           {TABS.map((tab) => (
-            <li key={tab.to}>
+            <li key={tab.to} className="flex">
               <NavLink
                 to={tab.to}
                 end={tab.to === '/'}
                 className={({ isActive }) =>
-                  `flex flex-col items-center gap-0.5 py-2 transition ${isActive ? 'text-primary' : 'text-slate-400'}`
+                  `flex w-full flex-col items-center justify-end gap-0.5 pt-2 transition ${
+                    tab.ai ? '' : isActive ? 'text-primary' : 'text-slate-400'
+                  }`
                 }
               >
-                {({ isActive }) => (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className={`text-xl transition-transform ${isActive ? 'scale-110 drop-shadow-sm' : 'grayscale-[35%]'}`}
-                    >
-                      {tab.icon}
-                    </span>
-                    <span className={`text-[11px] font-black ${isActive ? 'text-primary' : 'text-slate-400'}`}>
-                      {tab.label}
-                    </span>
-                    <span
-                      className={`h-1 w-6 rounded-full transition ${isActive ? 'bg-primary' : 'bg-transparent'}`}
-                      aria-hidden="true"
-                    />
-                  </>
-                )}
+                {({ isActive }) =>
+                  tab.ai ? (
+                    <>
+                      <span
+                        className={`relative -mt-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 via-primary to-indigo-500 text-white shadow-toy transition ${
+                          isActive ? 'scale-110' : 'opacity-95'
+                        }`}
+                      >
+                        <TabIcon name={tab.icon} className="h-6 w-6" />
+                        <AiBadge className="absolute -right-1 -top-2.5 h-4 w-4" textClass="text-[8px]" />
+                      </span>
+                      <span
+                        className={`max-w-[64px] text-[10px] font-black leading-[13px] ${
+                          isActive ? 'text-primary' : 'text-slate-500'
+                        }`}
+                      >
+                        {tab.label}
+                      </span>
+                      <span
+                        className={`h-1 w-6 rounded-full transition ${isActive ? 'bg-primary' : 'bg-transparent'}`}
+                        aria-hidden="true"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <TabIcon
+                        name={tab.icon}
+                        className={`h-[22px] w-[22px] transition-transform ${
+                          isActive ? 'scale-110' : 'opacity-80'
+                        }`}
+                      />
+                      <span className={`text-[10px] font-black ${isActive ? 'text-primary' : 'text-slate-400'}`}>
+                        {tab.label}
+                      </span>
+                      <span
+                        className={`h-1 w-6 rounded-full transition ${isActive ? 'bg-primary' : 'bg-transparent'}`}
+                        aria-hidden="true"
+                      />
+                    </>
+                  )
+                }
               </NavLink>
             </li>
           ))}

@@ -93,10 +93,10 @@ export function DictationPage() {
           ✨
         </span>
         <span className="flex-1">
-          <span className="block font-black">تمرین تازه با استاد هوشمند</span>
+          <span className="block font-black">تمرین تازه با دانشیار هوشمند</span>
           <span className="block text-sm text-white/85">
             {aiState === 'loading'
-              ? 'استاد دارد کلمه‌ها را می‌سازد…'
+              ? 'دانشیار دارد کلمه‌ها را می‌سازد…'
               : !online
                 ? 'برای این بخش اینترنت لازم است'
                 : `کلمه‌های جدید برای پایه ${GRADE_LABELS[grade]} می‌سازد (اینترنت لازم است)`}
@@ -107,7 +107,7 @@ export function DictationPage() {
       {aiState === 'error' && (
         <Card className="mt-3 bg-amber-50 text-center">
           <p className="text-sm font-bold text-accent">
-            استاد این‌بار کلمه‌ها را نساخت. اینترنت را بررسی کن و دوباره امتحان کن — آزمون اصلی بدون اینترنت هم هست.
+            دانشیار این‌بار کلمه‌ها را نساخت. اینترنت را بررسی کن و دوباره امتحان کن — آزمون اصلی بدون اینترنت هم هست.
           </p>
         </Card>
       )}

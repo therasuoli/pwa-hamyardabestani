@@ -221,7 +221,7 @@ export function DictationQuizPage() {
     <div>
       <div className="mb-3 flex items-center justify-between">
         <h1 className="text-lg font-black text-slate-800">
-          {aiWords ? 'آزمون املا با استاد هوشمند' : 'آزمون املا'} — پایه {toPersianDigits(grade)}
+          {aiWords ? 'آزمون املا با دانشیار هوشمند' : 'آزمون املا'} — پایه {toPersianDigits(grade)}
         </h1>
         <span className="text-sm font-bold text-slate-500">
           {toPersianDigits(index + 1)} از {toPersianDigits(words.length)}

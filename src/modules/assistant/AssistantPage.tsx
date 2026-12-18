@@ -10,6 +10,7 @@ import { sfxTap } from '../../services/audio';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { SpeakerIcon } from '../../components/QuizRunner';
+import { AiBadge, TabIcon } from '../../components/ui/TabIcon';
 
 interface ChatEntry {
   role: 'user' | 'assistant';
@@ -29,7 +30,7 @@ const MAX_HISTORY = 12;
 const MAX_INPUT = 200;
 
 /**
- * «استاد هوشمند» — a kid-safe Persian AI tutor powered by Puter.
+ * «دانشیار هوشمند» — a kid-safe Persian AI tutor powered by Puter.
  *
  * The rest of the app is fully offline; this page is the one place that
  * uses the network, and it says so clearly. Nothing about the child
@@ -73,9 +74,12 @@ export function AssistantPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-black text-slate-800">استاد هوشمند</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="text-2xl font-black text-slate-800">دانشیار هوشمند</h1>
+        <AiBadge className="h-6 w-6" textClass="text-[11px]" />
+      </div>
       <p className="mt-1 text-slate-500">
-        هر سوالی درباره‌ی درس‌ها داری بپرس — استاد با هوش مصنوعی جواب می‌دهد.
+        هر سوالی درباره‌ی درس‌ها داری بپرس — دانشیار با هوش مصنوعی جواب می‌دهد.
       </p>
 
       {!online && (
@@ -88,7 +92,7 @@ export function AssistantPage() {
 
       <Card className="mt-3">
         <p className="text-xs font-bold text-slate-400">
-          فقط متن سؤال تو برای استاد فرستاده می‌شود؛ مشخصات و پیشرفت تو هرگز جایی نمی‌رود.
+          فقط متن سؤال تو برای دانشیار فرستاده می‌شود؛ مشخصات و پیشرفت تو هرگز جایی نمی‌رود.
         </p>
       </Card>
 
@@ -96,8 +100,13 @@ export function AssistantPage() {
       <div className="mt-4 space-y-3">
         {history.length === 0 && (
           <Card className="text-center">
-            <p className="text-5xl animate-float" aria-hidden="true">🤖</p>
-            <p className="mt-2 font-black text-slate-700">سلام! من استاد هوشمند هستم.</p>
+            <span
+              className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-violet-600 via-primary to-indigo-500 text-white shadow-toy animate-float"
+              aria-hidden="true"
+            >
+              <TabIcon name="assistant" className="h-8 w-8" />
+            </span>
+            <p className="mt-2 font-black text-slate-700">سلام! من دانشیار هوشمند هستم.</p>
             <p className="mt-1 text-sm text-slate-500">یکی از سؤال‌های آماده را بزن یا خودت بنویس.</p>
           </Card>
         )}
@@ -131,7 +140,7 @@ export function AssistantPage() {
         {thinking && (
           <div className="flex justify-end">
             <div className="rounded-2xl bg-white border border-slate-100 px-4 py-3 text-sm font-bold text-slate-400 shadow-sm">
-              استاد دارد فکر می‌کند… 🤔
+              دانشیار دارد فکر می‌کند… 🤔
             </div>
           </div>
         )}
@@ -139,7 +148,7 @@ export function AssistantPage() {
         {failed && (
           <Card className="bg-amber-50 text-center">
             <p className="text-sm font-bold text-accent">
-              ارتباط با استاد برقرار نشد. اینترنت را بررسی کن و دوباره امتحان کن.
+              ارتباط با دانشیار برقرار نشد. اینترنت را بررسی کن و دوباره امتحان کن.
             </p>
             <Button variant="secondary" className="mt-2" onClick={() => void send(history[history.length - 1]?.content ?? '')}>
               تلاش دوباره
@@ -175,7 +184,7 @@ export function AssistantPage() {
           maxLength={MAX_INPUT}
           disabled={thinking || !online}
           placeholder="سؤالت را بنویس…"
-          aria-label="نوشتن سؤال از استاد هوشمند"
+          aria-label="نوشتن سؤال از دانشیار هوشمند"
           className="min-w-0 flex-1 rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-700 outline-none placeholder:text-slate-300 disabled:opacity-40"
         />
         <button

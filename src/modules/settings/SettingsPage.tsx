@@ -6,7 +6,7 @@ import { StarBadge } from '../../components/ui/StarBadge';
 import { toPersianDigits } from '../../utils/persian';
 import { playId, sfxTap, useAudioSettings } from '../../services/audio';
 
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.7.0';
 
 function Toggle({
   label,
@@ -142,14 +142,11 @@ export function SettingsPage() {
       <Card className="mt-4">
         <p className="font-black text-slate-800">🤖 هوش مصنوعی (Puter)</p>
         <p className="mt-1 text-sm text-slate-500">
-          «استاد هوشمند» و «تمرین تازه‌ی املا» با هوش مصنوعی رایگان Puter کار می‌کنند و فقط وقتی به اینترنت وصل
+          «دانشیار هوشمند» و «تمرین تازه‌ی املا» با هوش مصنوعی رایگان Puter کار می‌کنند و فقط وقتی به اینترنت وصل
           باشی فعال می‌شوند. بقیه‌ی برنامه بدون اینترنت هم کامل کار می‌کند.
         </p>
-        <p className="mt-1 text-xs text-slate-400">
-          حریم خصوصی: فقط متن سؤال فرستاده می‌شود؛ پروفایل، پیشرفت و اسم دانش‌آموز هرگز جایی فرستاده نمی‌شود.
-        </p>
         <Link to="/assistant" className="mt-3 inline-block">
-          <Button variant="secondary">رفتن به استاد هوشمند</Button>
+          <Button variant="secondary">رفتن به دانشیار هوشمند</Button>
         </Link>
       </Card>
 

@@ -6,6 +6,7 @@ import { StarBadge } from '../../components/ui/StarBadge';
 import { toPersianDigits } from '../../utils/persian';
 import { playId, sfxTap } from '../../services/audio';
 import { GRADE_LABELS } from '../../content/dictation';
+import { TabIcon } from '../../components/ui/TabIcon';
 
 const MODULES = [
   { to: '/alphabet', icon: '🔤', title: 'الفبای فارسی', subtitle: '۳۲ حرف با صدا و آزمون', color: 'bg-indigo-50', chip: 'bg-indigo-100' },
@@ -13,10 +14,32 @@ const MODULES = [
   { to: '/dictation', icon: '📝', title: 'املا', subtitle: 'گوش کن و کلمه را بساز', color: 'bg-teal-50', chip: 'bg-teal-100' },
   { to: '/colors', icon: '🎨', title: 'رنگ‌ها و شکل‌ها', subtitle: '۱۰ رنگ و ۸ شکل با صدا', color: 'bg-pink-50', chip: 'bg-pink-100' },
   { to: '/handwriting', icon: '✍️', title: 'خط‌نویسی', subtitle: 'داخل شکل خود حرف بنویس', color: 'bg-rose-50', chip: 'bg-rose-100' },
-  { to: '/reading', icon: '📖', title: 'خواندن', subtitle: 'حرف گم‌شده کلمه‌ها را پیدا کن', color: 'bg-amber-50', chip: 'bg-amber-100' },
+  { to: '/reading', icon: '📖', title: 'خواندن', subtitle: 'حرف گم‌شده را پیدا کن', color: 'bg-amber-50', chip: 'bg-amber-100' },
   { to: '/games', icon: '🎮', title: 'بازی‌ها', subtitle: 'حافظه، شمارش و گوش دادن', color: 'bg-sky-50', chip: 'bg-sky-100' },
-  { to: '/assistant', icon: '🤖', title: 'استاد هوشمند', subtitle: 'پرسش و پاسخ و داستان با هوش مصنوعی', color: 'bg-violet-50', chip: 'bg-violet-100' },
-];
+  { to: '/assistant', icon: '✨', title: 'دانشیار هوشمند', subtitle: 'پرسش و پاسخ و داستان با هوش مصنوعی', color: 'bg-violet-50', chip: 'bg-violet-100' },
+] as const;
+
+function ModuleIcon({ module }: { module: (typeof MODULES)[number] }) {
+  if (module.to === '/assistant') {
+    // The smart assistant is marked with the modern «Ai» sparkles symbol.
+    return (
+      <span
+        className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 via-primary to-indigo-500 text-white shadow-toy"
+        aria-hidden="true"
+      >
+        <TabIcon name="assistant" className="h-8 w-8" />
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-4xl ${module.chip}`}
+      aria-hidden="true"
+    >
+      {module.icon}
+    </span>
+  );
+}
 
 export function HomePage() {
   const { student, loading } = useActiveStudent();
@@ -72,23 +95,16 @@ export function HomePage() {
         </div>
       </div>
 
-      {/* Modules */}
-      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {/* Modules — two-column grid of compact vertical cards */}
+      <div className="mt-5 grid grid-cols-2 gap-3">
         {MODULES.map((m) => (
           <Link key={m.to} to={m.to} className="group" onClick={() => sfxTap()}>
             <Card
-              className={`flex items-center gap-3 border-0 ${m.color} shadow-card transition group-hover:-translate-y-0.5 group-hover:shadow-md`}
+              className={`flex h-full flex-col items-center gap-2 border-0 p-4 text-center ${m.color} shadow-card transition group-hover:-translate-y-0.5 group-hover:shadow-md`}
             >
-              <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-3xl ${m.chip}`} aria-hidden="true">
-                {m.icon}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-black text-slate-800">{m.title}</span>
-                <span className="block truncate text-sm text-slate-500">{m.subtitle}</span>
-              </span>
-              <span className="text-2xl text-slate-300 transition group-hover:text-primary" aria-hidden="true">
-                ‹
-              </span>
+              <ModuleIcon module={m} />
+              <span className="block font-black text-slate-800">{m.title}</span>
+              <span className="block text-[11px] leading-[17px] text-slate-500">{m.subtitle}</span>
             </Card>
           </Link>
         ))}
