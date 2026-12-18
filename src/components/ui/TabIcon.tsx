@@ -1,4 +1,12 @@
-export type TabIconName = 'home' | 'games' | 'progress' | 'parent' | 'settings' | 'assistant';
+export type TabIconName =
+  | 'home'
+  | 'games'
+  | 'progress'
+  | 'parent'
+  | 'settings'
+  | 'assistant'
+  | 'more'
+  | 'profile';
 
 /**
  * Modern stroke icons for the bottom toolbar (drawn inline, no emoji).
@@ -51,6 +59,19 @@ const PATHS: Record<TabIconName, React.ReactNode> = {
       <path d="M20.5 4.9h-2.6" />
       <path d="M4.4 17.2v2" />
       <path d="M5.4 18.2h-2" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5.2" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="18.8" cy="12" r="1.5" fill="currentColor" stroke="none" />
+    </>
+  ),
+  profile: (
+    <>
+      <circle cx="12" cy="8.2" r="3.7" />
+      <path d="M5 20.4a7.3 7.3 0 0 1 14 0" />
     </>
   ),
 };

@@ -1,12 +1,14 @@
 import { Link } from 'react-router-dom';
+import { useState } from 'react';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StarBadge } from '../../components/ui/StarBadge';
 import { toPersianDigits } from '../../utils/persian';
 import { playId, sfxTap, useAudioSettings } from '../../services/audio';
+import { cancelPersianSpeech, speakPersian } from '../../services/speech';
 
-const APP_VERSION = '0.7.0';
+const APP_VERSION = '0.8.0';
 
 function Toggle({
   label,
@@ -51,6 +53,20 @@ function Toggle({
 export function SettingsPage() {
   const { student, loading } = useActiveStudent();
   const { sfxEnabled, voiceEnabled, volume, setSfxEnabled, setVoiceEnabled, setVolume } = useAudioSettings();
+  const [aiVoicePlaying, setAiVoicePlaying] = useState(false);
+
+  function testAiVoice(): void {
+    sfxTap();
+    if (aiVoicePlaying) {
+      cancelPersianSpeech();
+      setAiVoicePlaying(false);
+      return;
+    }
+    setAiVoicePlaying(true);
+    void speakPersian('سلام! من دانشیار هوشمند هستم؛ صدای من با هوش مصنوعی ساخته می‌شود و روان فارسی حرف می‌زنم .').then(
+      () => setAiVoicePlaying(false),
+    );
+  }
 
   return (
     <div>
@@ -98,8 +114,12 @@ export function SettingsPage() {
         >
           آزمایش صدا 🔈
         </Button>
-        <p className="mt-2 text-xs text-slate-400">
-          همه‌ی صداها داخل خود برنامه ذخیره شده‌اند و بدون اینترنت هم کار می‌کنند.
+        <Button variant="secondary" className="mt-2 w-full" onClick={testAiVoice}>
+          {aiVoicePlaying ? 'توقف صدای هوشمند' : 'آزمایش صدای هوشمند 🤖'}
+        </Button>
+        <p className="mt-2 text-xs leading-5 text-slate-400">
+          صداهای آموزشی داخل خود برنامه ذخیره شده‌اند و بدون اینترنت هم کار می‌کنند. صدای هوشمند (پاسخ دانشیار و
+          کلمه‌های تازه) آنلاین ساخته می‌شود و اگر اینترنت نباشد از صدای فارسی دستگاه استفاده می‌کند.
         </p>
       </Card>
 
@@ -141,9 +161,10 @@ export function SettingsPage() {
 
       <Card className="mt-4">
         <p className="font-black text-slate-800">🤖 هوش مصنوعی (Puter)</p>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm leading-6 text-slate-500">
           «دانشیار هوشمند» و «تمرین تازه‌ی املا» با هوش مصنوعی رایگان Puter کار می‌کنند و فقط وقتی به اینترنت وصل
-          باشی فعال می‌شوند. بقیه‌ی برنامه بدون اینترنت هم کامل کار می‌کند.
+          باشی فعال می‌شوند. پاسخ دانشیار با صدای هوش مصنوعی خودش خوانده می‌شود. بقیه‌ی برنامه بدون اینترنت هم کامل
+          کار می‌کند.
         </p>
         <Link to="/assistant" className="mt-3 inline-block">
           <Button variant="secondary">رفتن به دانشیار هوشمند</Button>

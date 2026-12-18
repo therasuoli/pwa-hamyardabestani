@@ -10,6 +10,7 @@ import {
   sfxWrong,
 } from '../../services/audio';
 import { loadAiDictation, playDictationWord } from '../../services/ai-content';
+import { cancelPersianSpeech } from '../../services/speech';
 import { addStars, checkAchievements, recordAttempt } from '../../services/db';
 import { starsForQuizSummary } from '../../core/scoring';
 import { mulberry32, shuffle } from '../../utils/random';
@@ -69,7 +70,10 @@ export function DictationQuizPage() {
   // Bundled words play their MP3; AI words are spoken on the fly (TTS chain).
   useEffect(() => {
     if (word) void playDictationWord(word);
-    return () => cancelSpeech();
+    return () => {
+      cancelSpeech();
+      cancelPersianSpeech(); // AI words are spoken by the speech service
+    };
   }, [word]);
 
   // Deterministic tile layout per question: word letters + 2 distractors.
@@ -81,7 +85,13 @@ export function DictationQuizPage() {
     return shuffle(rng, [...chars, ...distractors]).map((letter, i) => ({ key: `${index}-${i}`, letter }));
   }, [word, index, seed]);
 
-  useEffect(() => () => cancelSpeech(), []);
+  useEffect(
+    () => () => {
+      cancelSpeech();
+      cancelPersianSpeech();
+    },
+    [],
+  );
 
   const wordComplete = word ? picked.length === [...word.word].length : false;
 

@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  cancelPersianSpeech,
-  chatWithTutor,
-  isOnline,
-  speakPersian,
-  type PuterChatMessage,
-} from '../../services/puter';
+import { chatWithTutor, isOnline, type PuterChatMessage } from '../../services/puter';
+import { cancelPersianSpeech, speakPersian } from '../../services/speech';
 import { sfxTap } from '../../services/audio';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -41,13 +36,39 @@ export function AssistantPage() {
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** Index of the message currently being spoken aloud (or null). */
+  const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
   const online = isOnline();
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(true);
 
-  useEffect(() => () => cancelPersianSpeech(), []);
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+      cancelPersianSpeech();
+    },
+    [],
+  );
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [history.length, thinking]);
+
+  /** Speak a message aloud; the speaker buttons become a stop control. */
+  async function speakReply(content: string, index: number) {
+    setSpeakingIndex(index);
+    await speakPersian(content);
+    if (mountedRef.current) setSpeakingIndex(null);
+  }
+
+  function toggleSpeak(content: string, index: number) {
+    sfxTap();
+    if (speakingIndex === index) {
+      cancelPersianSpeech();
+      setSpeakingIndex(null);
+    } else {
+      void speakReply(content, index);
+    }
+  }
 
   async function send(text: string) {
     const question = text.trim();
@@ -64,9 +85,10 @@ export function AssistantPage() {
     const reply = await chatWithTutor(next.map((m): PuterChatMessage => ({ role: m.role, content: m.content })));
     setThinking(false);
     if (reply) {
-      setHistory((h) =>
-        [...h, { role: 'assistant' as const, content: reply }].slice(-MAX_HISTORY),
-      );
+      const withReply = [...next, { role: 'assistant' as const, content: reply }].slice(-MAX_HISTORY);
+      setHistory(withReply);
+      // The tutor speaks its answer like a real teacher — no tap needed.
+      void speakReply(reply, withReply.length - 1);
     } else {
       setFailed(true);
     }
@@ -122,15 +144,12 @@ export function AssistantPage() {
               {entry.role === 'assistant' && (
                 <button
                   type="button"
-                  onClick={() => {
-                    sfxTap();
-                    void speakPersian(entry.content);
-                  }}
+                  onClick={() => toggleSpeak(entry.content, i)}
                   className="mt-2 flex items-center gap-1 text-xs font-black text-primary active:scale-95"
-                  aria-label="خواندن پاسخ با صدا"
+                  aria-label={speakingIndex === i ? 'توقف خواندن پاسخ' : 'خواندن پاسخ با صدا'}
                 >
                   <SpeakerIcon className="h-4 w-4" />
-                  بخوان برایم
+                  {speakingIndex === i ? 'توقف صدا' : 'بخوان برایم'}
                 </button>
               )}
             </div>

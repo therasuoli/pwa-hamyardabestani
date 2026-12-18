@@ -2,9 +2,11 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { SpeakerIcon } from '../../components/QuizRunner';
 import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
 import { READING_AUDIO_COUNT, READING_WORDS } from '../../content/reading-words';
 import { toPersianDigits } from '../../utils/persian';
 import { playSequence, sfxTap } from '../../services/audio';
+import { cancelPersianSpeech, speakPersian } from '../../services/speech';
 
 const TILE_COLORS = [
   'bg-amber-50 text-amber-700 border-amber-100',
@@ -14,6 +16,18 @@ const TILE_COLORS = [
 ];
 
 export function ReadingPage() {
+  // Leaving the page must not leave the AI voice talking in the background.
+  useEffect(() => () => cancelPersianSpeech(), []);
+
+  function listen(entry: { word: string }, index: number): void {
+    sfxTap();
+    if (index < READING_AUDIO_COUNT) {
+      void playSequence([`read-${index}`]); // bundled offline voice
+    } else {
+      void speakPersian(entry.word); // AI voice (online), no bundled file
+    }
+  }
+
   return (
     <div>
       <h1 className="text-2xl font-black text-slate-800">خواندن</h1>
@@ -38,10 +52,7 @@ export function ReadingPage() {
           <button
             key={entry.word}
             type="button"
-            onClick={() => {
-              sfxTap();
-              void playSequence([`read-${i}`]);
-            }}
+            onClick={() => listen(entry, i)}
             aria-label={`شنیدن و خواندن کلمه ${entry.word}`}
             className={`flex min-h-16 items-center justify-between rounded-2xl border px-3 py-2 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:scale-95 ${
               TILE_COLORS[i % TILE_COLORS.length]
@@ -53,13 +64,22 @@ export function ReadingPage() {
                 <SpeakerIcon className="h-4 w-4" />
               </span>
             ) : (
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/40 text-slate-400" aria-hidden="true">
-                <span className="text-sm font-black">{toPersianDigits(i + 1)}</span>
+              <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-white/60 text-slate-500">
+                <SpeakerIcon className="h-4 w-4" />
+                <span className="absolute -top-1.5 -right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-primary text-[7px] font-black text-white">
+                  Ai
+                </span>
               </span>
             )}
           </button>
         ))}
       </div>
+      {READING_WORDS.length > READING_AUDIO_COUNT && (
+        <p className="mt-2 text-[11px] leading-5 text-slate-400">
+          کلمه‌های {toPersianDigits(READING_AUDIO_COUNT + 1)} به بعد با نشان «Ai» با صدای هوش مصنوعی خوانده می‌شوند و
+          به اینترنت نیاز دارند؛ بقیه بدون اینترنت هم صدا دارند .
+        </p>
+      )}
     </div>
   );
 }

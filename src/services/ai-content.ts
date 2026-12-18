@@ -9,7 +9,8 @@
  */
 
 import { z } from 'zod';
-import { chatWithTutor, speakPersian } from './puter';
+import { chatWithTutor } from './puter';
+import { speakPersian } from './speech';
 import { playId } from './audio';
 import { dictationAudioId, type DictationWord } from '../content/dictation';
 import type { Grade } from '../types';

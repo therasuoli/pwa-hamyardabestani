@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useActiveStudent } from '../hooks/useActiveStudent';
 import { StarBadge } from './ui/StarBadge';
 import { AudioHintToast } from './AudioHintToast';
+import { sfxTap } from '../services/audio';
 import { AiBadge, TabIcon, type TabIconName } from './ui/TabIcon';
 
 interface Tab {
@@ -12,20 +14,45 @@ interface Tab {
   ai?: boolean;
 }
 
+/** Only the four busiest destinations stay in the toolbar. */
 const TABS: Tab[] = [
   { to: '/', label: 'خانه', icon: 'home' },
   { to: '/games', label: 'بازی‌ها', icon: 'games' },
   { to: '/assistant', label: 'دانشیار هوشمند', icon: 'assistant', ai: true },
   { to: '/progress', label: 'پیشرفت', icon: 'progress' },
-  { to: '/parent', label: 'والدین', icon: 'parent' },
+];
+
+/** Everything else lives in the «بیشتر» sheet — one tap away, never crowded. */
+const MORE_ITEMS: Tab[] = [
+  { to: '/profiles', label: 'تغییر دانش‌آموز', icon: 'profile' },
+  { to: '/parent', label: 'پنل والدین', icon: 'parent' },
   { to: '/settings', label: 'تنظیمات', icon: 'settings' },
 ];
+
+const MORE_ACTIVE_PREFIXES = ['/parent', '/settings', '/profiles'];
 
 export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const { student } = useActiveStudent();
+  const [moreOpen, setMoreOpen] = useState(false);
   const isHome = location.pathname === '/';
+  const moreActive = MORE_ACTIVE_PREFIXES.some((p) => location.pathname.startsWith(p));
+
+  // Navigating away (including from the sheet itself) always closes it.
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [location.pathname]);
+
+  // Escape closes the sheet for keyboard users.
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moreOpen]);
 
   return (
     <div className="mx-auto flex min-h-screen max-w-lg flex-col bg-surface">
@@ -89,8 +116,46 @@ export function AppShell() {
         </footer>
       </main>
 
+      {/* «بیشتر» bottom sheet — the calm home of the low-traffic pages. */}
+      {moreOpen && (
+        <div className="fixed inset-0 z-20" role="dialog" aria-modal="true" aria-label="منوی بیشتر">
+          <button
+            type="button"
+            aria-label="بستن منو"
+            onClick={() => setMoreOpen(false)}
+            className="absolute inset-0 w-full bg-slate-900/40 backdrop-blur-[2px]"
+          />
+          <div className="pb-safe absolute inset-x-0 bottom-0 mx-auto max-w-lg rounded-t-3xl border-t border-slate-100 bg-white p-4 shadow-toy">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200" aria-hidden="true" />
+            <p className="px-1 font-black text-slate-800">بیشتر</p>
+            <div className="mt-2 space-y-1.5">
+              {MORE_ITEMS.map((item) => (
+                <button
+                  key={item.to}
+                  type="button"
+                  onClick={() => {
+                    sfxTap();
+                    setMoreOpen(false);
+                    navigate(item.to);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-right transition hover:bg-slate-100 active:scale-[0.98]"
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-primary shadow-sm">
+                    <TabIcon name={item.icon} className="h-5 w-5" />
+                  </span>
+                  <span className="flex-1 font-black text-slate-700">{item.label}</span>
+                  <span className="text-lg text-slate-300" aria-hidden="true">
+                    ‹
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-10 mx-auto max-w-lg border-t border-slate-100 bg-white/95 backdrop-blur">
-        <ul className="grid grid-cols-6">
+        <ul className="grid grid-cols-5">
           {TABS.map((tab) => (
             <li key={tab.to} className="flex">
               <NavLink
@@ -114,7 +179,7 @@ export function AppShell() {
                         <AiBadge className="absolute -right-1 -top-2.5 h-4 w-4" textClass="text-[8px]" />
                       </span>
                       <span
-                        className={`max-w-[64px] text-[10px] font-black leading-[13px] ${
+                        className={`max-w-[72px] text-[10px] font-black leading-[13px] ${
                           isActive ? 'text-primary' : 'text-slate-500'
                         }`}
                       >
@@ -146,6 +211,32 @@ export function AppShell() {
               </NavLink>
             </li>
           ))}
+          <li className="flex">
+            <button
+              type="button"
+              onClick={() => {
+                sfxTap();
+                setMoreOpen((v) => !v);
+              }}
+              aria-expanded={moreOpen}
+              aria-label="منوی بیشتر"
+              className={`flex w-full flex-col items-center justify-end gap-0.5 pt-2 transition ${
+                moreActive ? 'text-primary' : 'text-slate-400'
+              }`}
+            >
+              <TabIcon
+                name="more"
+                className={`h-[22px] w-[22px] transition-transform ${moreActive ? 'scale-110' : 'opacity-80'}`}
+              />
+              <span className={`text-[10px] font-black ${moreActive ? 'text-primary' : 'text-slate-400'}`}>
+                بیشتر
+              </span>
+              <span
+                className={`h-1 w-6 rounded-full transition ${moreActive ? 'bg-primary' : 'bg-transparent'}`}
+                aria-hidden="true"
+              />
+            </button>
+          </li>
         </ul>
       </nav>
     </div>
