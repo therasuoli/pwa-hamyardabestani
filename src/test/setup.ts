@@ -32,4 +32,29 @@ class TestAudioStub {
 
 if (typeof window !== 'undefined') {
   (window as unknown as { Audio: unknown }).Audio = TestAudioStub;
+
+  // Node 22 exposes an experimental global localStorage that may be
+  // unavailable when Vitest is run without --localstorage-file. It can
+  // shadow jsdom's browser implementation, so explicitly use jsdom's
+  // Storage object for tests that exercise persisted browser state.
+  let storage: Storage;
+  try {
+    storage = window.localStorage;
+    if (!storage) throw new Error('jsdom Storage unavailable');
+  } catch {
+    const values = new Map<string, string>();
+    storage = {
+      get length() {
+        return values.size;
+      },
+      clear: () => values.clear(),
+      getItem: (key) => values.get(key) ?? null,
+      key: (index) => Array.from(values.keys())[index] ?? null,
+      removeItem: (key) => void values.delete(key),
+      setItem: (key, value) => void values.set(key, String(value)),
+    };
+  }
+
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
 }
