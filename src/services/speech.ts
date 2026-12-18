@@ -171,6 +171,10 @@ async function aiSpeechUrl(text: string, timeoutMs: number): Promise<string | nu
       );
       const src = extractAudioSrc(result);
       if (!src) return null;
+      // A successful render means the network path works again — lift the
+      // failure cooldown so a temporary outage never disables speech until
+      // the next reload.
+      puterTtsFailures = 0;
       try {
         const response = await fetch(src);
         if (!response.ok) throw new Error('tts-fetch-failed');
@@ -413,14 +417,20 @@ export async function speakPersian(text: string): Promise<void> {
   const token = speechToken;
   lastSpeakAction = () => void speakPersian(text);
   const volume = useAudioSettings.getState().volume;
-  for (const chunk of chunkForSpeech(clean)) {
+  const chunks = chunkForSpeech(clean);
+  // Prefetch pipeline: the next chunk is rendered WHILE the current one
+  // plays, so long texts flow with no dead gap between chunks. Invariant:
+  // at the top of iteration i, `prefetch` is the render of chunks[i].
+  let prefetch: Promise<string | null> = aiSpeechUrl(chunks[0], ASSISTANT_TTS_TIMEOUT_MS);
+  for (let i = 0; i < chunks.length; i += 1) {
     if (token !== speechToken) return;
-    const url = await aiSpeechUrl(chunk, ASSISTANT_TTS_TIMEOUT_MS);
+    const url = await prefetch;
+    prefetch = i + 1 < chunks.length ? aiSpeechUrl(chunks[i + 1], ASSISTANT_TTS_TIMEOUT_MS) : Promise.resolve(null);
     if (token !== speechToken) return;
     let spoke = false;
     if (url) spoke = await playVoice(url, volume);
     if (token !== speechToken) return;
-    if (!spoke) spoke = await speakWithBrowser(chunk, volume);
+    if (!spoke) spoke = await speakWithBrowser(chunks[i], volume);
     if (!spoke) return; // no voice available — the text stays on screen
   }
 }
@@ -508,4 +518,22 @@ export function speakLetter(letterId: string): Promise<void> {
 /** Speak the example word of a letter (e.g. «باران») through the pipeline. */
 export function speakExampleWord(letterId: string): Promise<void> {
   return speakId(`word-${letterId}`);
+}
+
+/**
+ * Warm the speaker's cache with the phrases a child hears ALL THE TIME
+ * (welcome, praise, try-again). Called once per session from App when the
+ * app is idle — afterwards those reactions play instantly, even offline
+ * (the rendered AI voice is persisted in the Cache API).
+ */
+export function warmSpeakerPhrases(): void {
+  if (!useAudioSettings.getState().voiceEnabled) return;
+  if (puterTtsFailures >= 2 || !isOnline()) return;
+  const ids: AudioId[] = ['fx-welcome', ...PRAISE_IDS, ...TRY_AGAIN_IDS];
+  for (const id of ids) {
+    const raw = audioClipText(id);
+    if (!raw) continue;
+    const text = normalizeForSpeech(raw);
+    if (text) void aiSpeechUrl(text, CONTENT_TTS_TIMEOUT_MS);
+  }
 }

@@ -46,6 +46,8 @@ describe('decluttered toolbar', () => {
     renderShell();
     fireEvent.click(screen.getByRole('button', { name: 'منوی بیشتر' }));
     expect(screen.getByText('برنامه کلاسی')).toBeInTheDocument();
+    expect(screen.getByText('کتاب‌های درسی')).toBeInTheDocument();
+    expect(screen.getByText('دروس')).toBeInTheDocument();
     expect(screen.getByText('تغییر دانش‌آموز')).toBeInTheDocument();
     expect(screen.getByText('پنل والدین')).toBeInTheDocument();
     expect(screen.getByText('تنظیمات')).toBeInTheDocument();

@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { generateAiQuiz, DIFFICULTY_LABELS, type AiDifficulty, type AiQuizModule } from '../services/ai-content';
+import { useLocation } from 'react-router-dom';
+import {
+  generateAiQuiz,
+  DIFFICULTY_LABELS,
+  type AiDifficulty,
+  type AiQuizModule,
+  type AiSubjectContext,
+} from '../services/ai-content';
 import { isOnline } from '../services/puter';
 import { sfxTap } from '../services/audio';
 import { useActiveStudent } from '../hooks/useActiveStudent';
@@ -19,15 +26,36 @@ interface AiQuizLauncherProps {
 
 const DIFFICULTIES: AiDifficulty[] = ['easy', 'medium', 'hard'];
 
+/** Narrow validation of the router-state subject context (never trusted). */
+function subjectFromState(state: unknown): AiSubjectContext | null {
+  if (state === null || typeof state !== 'object') return null;
+  const s = state as { aiSubject?: unknown };
+  const v = s.aiSubject;
+  if (v === null || typeof v !== 'object') return null;
+  const ctx = v as { subjectName?: unknown; bookTitle?: unknown; topics?: unknown };
+  if (typeof ctx.subjectName !== 'string' || ctx.subjectName.length === 0) return null;
+  if (typeof ctx.bookTitle !== 'string' || ctx.bookTitle.length === 0) return null;
+  if (!Array.isArray(ctx.topics) || ctx.topics.length === 0) return null;
+  const topics = ctx.topics.filter((t): t is string => typeof t === 'string' && t.length > 0);
+  if (topics.length === 0) return null;
+  return { subjectName: ctx.subjectName, bookTitle: ctx.bookTitle, topics };
+}
+
 /**
  * The shared «تمرین تازه با دانشیار هوشمند» launcher shown on every quiz
  * landing page: a difficulty selector (آسان / متوسط / سخت) and one
  * generate button. Real behavior only — the button disables itself
  * offline, shows honest progress, and on failure keeps the bundled quiz
  * with a clear message.
+ *
+ * When the quiz was entered from the دروس page (router state), questions
+ * are generated FROM the child's official textbook and grade topics —
+ * the way a teacher assigns practice from the class book.
  */
 export function AiQuizLauncher({ module, grade, onReady, count = 6 }: AiQuizLauncherProps) {
   const { student } = useActiveStudent();
+  const location = useLocation();
+  const subject = subjectFromState(location.state);
   const [difficulty, setDifficulty] = useState<AiDifficulty>('medium');
   const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const online = isOnline();
@@ -37,7 +65,7 @@ export function AiQuizLauncher({ module, grade, onReady, count = 6 }: AiQuizLaun
     if (status === 'loading') return;
     sfxTap();
     setStatus('loading');
-    const questions = await generateAiQuiz(module, activeGrade, difficulty, count);
+    const questions = await generateAiQuiz(module, activeGrade, difficulty, count, subject ?? undefined);
     if (questions) {
       setStatus('idle');
       onReady(questions);
@@ -52,9 +80,15 @@ export function AiQuizLauncher({ module, grade, onReady, count = 6 }: AiQuizLaun
         <AiBadge className="h-6 w-6" textClass="text-[10px]" />
         <p className="font-black">تمرین تازه با دانشیار هوشمند</p>
       </div>
-      <p className="mt-1 text-sm text-white/85">
-        سطح سختی را انتخاب کن؛ دانشیار سؤال‌های تازه می‌سازد (اینترنت لازم است).
-      </p>
+      {subject ? (
+        <p className="mt-1 text-sm text-white/85">
+          سؤال‌ها از کتاب «{subject.bookTitle}» (درس {subject.subjectName}) ساخته می‌شود — مثل تمرین معلم.
+        </p>
+      ) : (
+        <p className="mt-1 text-sm text-white/85">
+          سطح سختی را انتخاب کن؛ دانشیار سؤال‌های تازه می‌سازد (اینترنت لازم است).
+        </p>
+      )}
 
       <div className="mt-3 grid grid-cols-3 gap-2">
         {DIFFICULTIES.map((d) => (

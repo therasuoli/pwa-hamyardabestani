@@ -8,7 +8,7 @@ import { toPersianDigits } from '../../utils/persian';
 import { sfxTap, useAudioSettings } from '../../services/audio';
 import { cancelPersianSpeech, speakId, speakPersian } from '../../services/speech';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 
 function Toggle({
   label,

@@ -3,8 +3,12 @@ import { HashRouter, Link, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 import { warmAudioCache } from './services/audio';
+import { warmSpeakerPhrases } from './services/speech';
 import { startScheduleNotifier } from './services/schedule-notifier';
 import { HomePage } from './modules/home/HomePage';
+import { BooksPage } from './modules/books/BooksPage';
+import { BookReaderPage } from './modules/books/BookReaderPage';
+import { SubjectsPage } from './modules/subjects/SubjectsPage';
 import { ProfilesPage } from './modules/profiles/ProfilesPage';
 import { AlphabetPage } from './modules/alphabet/AlphabetPage';
 import { AlphabetQuizPage } from './modules/alphabet/AlphabetQuizPage';
@@ -50,6 +54,14 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  // After the bundled clips, pre-render the phrases the child hears ALL
+  // the time (welcome, praise, try-again) into the AI-voice cache, so
+  // those reactions play instantly — also offline once cached.
+  useEffect(() => {
+    const timer = window.setTimeout(() => warmSpeakerPhrases(), 12_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // The daily class-schedule alarm + notification loop (30 s tick while
   // the app is open; fires once per day at the parent-set time, with a
   // catch-up ring when the app opens after that time).
@@ -84,6 +96,9 @@ export default function App() {
           <Route path="/progress" element={<ProgressPage />} />
           <Route path="/parent" element={<ParentPage />} />
           <Route path="/schedule" element={<SchedulePage />} />
+          <Route path="/books" element={<BooksPage />} />
+          <Route path="/books/:code" element={<BookReaderPage />} />
+          <Route path="/subjects" element={<SubjectsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

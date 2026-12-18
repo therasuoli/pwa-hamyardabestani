@@ -167,6 +167,27 @@ export function playDictationWord(word: DictationWord): Promise<void> {
 
 export type AiQuizModule = 'math' | 'alphabet' | 'reading' | 'colors';
 
+/**
+ * Teacher-style subject grounding — injected into the prompt when the
+ * question comes from the دروس page, so the model builds questions from
+ * the child's REAL official textbook and grade topics (like a teacher
+ * assigning homework from the class book).
+ */
+export interface AiSubjectContext {
+  /** Subject name in Persian (e.g. «ریاضی»). */
+  subjectName: string;
+  /** Official ministry book title (e.g. «ریاضی (سوم)»). */
+  bookTitle: string;
+  /** Grade-level topics of the curriculum (see content/curriculum.ts). */
+  topics: readonly string[];
+}
+
+const SUBJECT_RULES = (ctx: AiSubjectContext): string[] => [
+  `این سؤال‌ها برای درس «${ctx.subjectName}» است و باید مطابق کتاب رسمی «${ctx.bookTitle}» وزارت آموزش‌وپرورش طراحی شود.`,
+  `موضوع سؤال‌ها فقط از این فهرست انتخاب شود: ${ctx.topics.join('، ')}.`,
+  'هر سؤال باید مثل تمرین معلم در کلاس، ساده و روشن باشد و به فصل‌های همین کتاب بچسبد.',
+];
+
 const aiQuizItemSchema = z.object({
   prompt: z.string().trim().min(3).max(160),
   display: z.string().trim().min(1).max(24).optional(),
@@ -421,15 +442,103 @@ export function parseAiQuizReply(
  * Generate one AI quiz for a section at the chosen difficulty. Resolves
  * null on any failure (offline, model error, insufficient valid items) —
  * the UI then keeps the bundled quiz. Never throws.
+ * When `subject` is given, the questions are grounded in the child's
+ * official textbook and grade topics (teacher-style «از کتاب بپرس»).
  */
 export async function generateAiQuiz(
   module: AiQuizModule,
   grade: Grade,
   difficulty: AiDifficulty,
   count = 6,
+  subject?: AiSubjectContext,
 ): Promise<QuizQuestion[] | null> {
-  const promptText = QUIZ_PROMPTS[module](grade, difficulty);
-  const reply = await chatWithTutor([{ role: 'user', content: promptText }]);
+  const base = QUIZ_PROMPTS[module](grade, difficulty);
+  const lines = subject ? [...base.split('\n'), ...SUBJECT_RULES(subject)] : base.split('\n');
+  const reply = await chatWithTutor([{ role: 'user', content: lines.join('\n') }]);
   if (!reply) return null;
   return parseAiQuizReply(module, difficulty, reply, count);
+}
+
+/* ------------------------------------------------------------------ */
+/* The daily teacher message — «پیام امروز دانشیار»                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * One short, warm teacher message per day for the smart hero: greets the
+ * child, mentions TODAY's subjects (from the class schedule) and suggests
+ * what to practice. Real AI via Puter, validated and cached per day in
+ * sessionStorage; offline or on failure the hero falls back to a bundled
+ * tip — never invented, never blocking.
+ */
+
+const TIP_SCHEMA = z.object({ tip: z.string().trim().min(20).max(220) });
+
+const TIP_PROMPT = (grade: Grade, subjects: readonly string[]): string =>
+  [
+    `تو یک معلم مهربان پایه ${grade} دبستان هستی و برای دانش‌آموز پیام روزانه می‌نویسی.`,
+    `درس‌های امروز او: ${subjects.length > 0 ? subjects.join('، ') : 'برنامه‌ی آزاد'}.`,
+    'یک پیام کوتاه فارسی (حداکثر دو جمله) بنویس: با سلام شروع کن، یکی از درس‌های امروز را نام ببر و یک تمرین یا نکته‌ی کوچک از همان درس پیشنهاد بده. بدون لحن رسمی، پر انرژی و کودکانه.',
+    'فقط و فقط JSON معتبر برگردان — بدون توضیح و بدون Markdown — با این ساختار:',
+    '{"tip":"سلام سارا جان! امروز ریاضی داری؛ ده تا جمع ساده با خودت تمرین کن و ستاره بگیر."}',
+  ].join('\n');
+
+/** Pure parser for the tip reply (unit-tested). Null when unusable. */
+export function parseAiTip(raw: string): string | null {
+  const match = raw.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    const parsed = TIP_SCHEMA.safeParse(JSON.parse(match[0]));
+    return parsed.success ? parsed.data.tip : null;
+  } catch {
+    return null;
+  }
+}
+
+const TIP_CACHE_KEY = 'hamyar.ai-tip';
+const FALLBACK_TIPS: readonly string[] = [
+  'روزی ۱۰ تا ۱۵ دقیقه تمرین کافی است — امروز چه درسی داری؟',
+  'با لحن خوب بخوان و بعد خودت برای کسی تعریف کن!',
+  'قبل از املا، کلمه‌ها را یک بار بلند بنویس — مغزت آن‌ها را بهتر یاد می‌گیرد.',
+  'از ریاضی شروع کن، بعد یک بازی کوچک برای خودت بگذار!',
+];
+
+function loadCachedTip(key: string): string | null {
+  try {
+    const raw = sessionStorage.getItem(TIP_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { key?: string; tip?: string };
+    return parsed.key === key && typeof parsed.tip === 'string' && parsed.tip.length > 0 ? parsed.tip : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedTip(key: string, tip: string): void {
+  try {
+    sessionStorage.setItem(TIP_CACHE_KEY, JSON.stringify({ key, tip }));
+  } catch {
+    // storage unavailable — the tip is fetched again next time
+  }
+}
+
+/**
+ * Today's teacher message: cached for the whole day, AI-generated when
+ * online, a bundled honest fallback otherwise. Never throws, never null —
+ * the hero always has something true and useful to show.
+ */
+export async function getDailyTeacherTip(
+  grade: Grade,
+  subjects: readonly string[],
+  todayKey: string,
+): Promise<{ tip: string; fromAi: boolean }> {
+  const cached = loadCachedTip(todayKey);
+  if (cached) return { tip: cached, fromAi: true };
+  const reply = await chatWithTutor([{ role: 'user', content: TIP_PROMPT(grade, subjects) }]);
+  const tip = reply ? parseAiTip(reply) : null;
+  if (tip) {
+    saveCachedTip(todayKey, tip);
+    return { tip, fromAi: true };
+  }
+  const index = Math.abs([...todayKey].reduce((acc, ch) => acc + ch.charCodeAt(0), 0)) % FALLBACK_TIPS.length;
+  return { tip: FALLBACK_TIPS[index], fromAi: false };
 }

@@ -4,6 +4,7 @@ import {
   loadAiDictation,
   parseAiDictationWords,
   parseAiQuizReply,
+  parseAiTip,
   saveAiDictation,
   type AiDifficulty,
 } from './ai-content';
@@ -310,5 +311,27 @@ describe('DIFFICULTY_LABELS', () => {
   it('labels the three levels in Persian', () => {
     const levels: AiDifficulty[] = ['easy', 'medium', 'hard'];
     expect(levels.map((l) => DIFFICULTY_LABELS[l])).toEqual(['آسان', 'متوسط', 'سخت']);
+  });
+});
+
+describe('parseAiTip — the daily teacher message', () => {
+  const GOOD =
+    '{"tip":"سلام سارا جان! امروز ریاضی داری؛ ده تا جمع ساده با خودت تمرین کن و ستاره بگیر."}';
+
+  it('accepts a valid fenced or plain reply', () => {
+    expect(parseAiTip(GOOD)).toContain('ریاضی');
+    expect(parseAiTip('```json\n' + GOOD + '\n```')).toContain('ریاضی');
+  });
+
+  it('rejects too-short, too-long and non-JSON replies', () => {
+    expect(parseAiTip('{"tip":"سلام"}')).toBeNull();
+    expect(parseAiTip('{"tip":"' + 'x'.repeat(300) + '"}')).toBeNull();
+    expect(parseAiTip('متاسفم، نمی‌توانم')).toBeNull();
+    expect(parseAiTip('')).toBeNull();
+  });
+
+  it('rejects replies whose tip is not a string', () => {
+    expect(parseAiTip('{"tip":42}')).toBeNull();
+    expect(parseAiTip('{"tip":null}')).toBeNull();
   });
 });
