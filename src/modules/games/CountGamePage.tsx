@@ -3,7 +3,8 @@ import { generateMathQuiz } from '../../core/generators/math-generators';
 import { addStars, checkAchievements, recordAttempt } from '../../services/db';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { Dots } from '../../components/QuizRunner';
-import { playSequence, cancelSpeech, sfxCorrect, sfxWrong } from '../../services/audio';
+import { cancelPersianSpeech, speakIds } from '../../services/speech';
+import { sfxCorrect, sfxWrong } from '../../services/audio';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
@@ -30,8 +31,8 @@ export function CountGamePage() {
   // Speak the prompt of each new round ("چند نقطه می‌بینی؟").
   useEffect(() => {
     if (finished) return;
-    if (question?.speak?.length) void playSequence(question.speak);
-    return () => cancelSpeech();
+    if (question?.speak?.length) void speakIds(question.speak);
+    return () => cancelPersianSpeech();
   }, [question, finished]);
 
   useEffect(() => {

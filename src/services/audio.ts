@@ -9,13 +9,15 @@ import { DICTATION_WORDS } from '../content/dictation';
 export { numberAudioIds };
 
 /**
- * Audio service — the single sound pipeline of the app.
+ * Audio service — the bundled (offline) sound engine.
  *
  * Voice content (letter names, words, numbers, prompts, praise) plays from
  * bundled MP3 files in `public/audio/` (generated with a neural Persian
  * voice, see scripts/generate-audio.py), so speech works fully offline on
- * every device — even where the browser has no Persian speech-synthesis
- * voice installed. Short game effects (correct/wrong/tap chimes) are
+ * every device. Since v0.9.0 this engine is the OFFLINE FALLBACK layer of
+ * the unified AI speaking pipeline in services/speech.ts — online, every
+ * section speaks with the natural AI voice and keeps these clips as the
+ * no-network fallback. Short game effects (correct/wrong/tap chimes) are
  * synthesized on the fly with the Web Audio API, no assets needed.
  *
  * Everything degrades silently (resolves, never throws) when audio is not
@@ -425,16 +427,6 @@ export function playTryAgain(): Promise<void> {
 /* ------------------------------------------------------------------ */
 /* Small domain helpers                                                */
 /* ------------------------------------------------------------------ */
-
-/** Speak the name of a letter (e.g. «بِ»). */
-export function speakLetter(letterId: string): Promise<void> {
-  return playSequence([`letter-${letterId}`]);
-}
-
-/** Speak the example word of a letter (e.g. «باران»). */
-export function speakExampleWord(letterId: string): Promise<void> {
-  return playSequence([`word-${letterId}`]);
-}
 
 /** Audio id for a reading-word file (index into READING_WORDS). */
 export function readingWordAudioId(index: number): AudioId {

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { playSequence, sfxTap } from '../../services/audio';
+import { sfxTap } from '../../services/audio';
+import { speakIds } from '../../services/speech';
 import { numberAudioIds } from '../../utils/number-audio';
 import { toPersianDigits } from '../../utils/persian';
 import { Card } from '../../components/ui/Card';
@@ -21,7 +22,7 @@ const TILE_COLORS = [
 export function NumbersPage() {
   function speak(n: number) {
     sfxTap();
-    void playSequence(numberAudioIds(n));
+    void speakIds(numberAudioIds(n));
   }
 
   return (

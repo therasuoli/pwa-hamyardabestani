@@ -4,7 +4,8 @@ import { PERSIAN_ALPHABET } from '../../content/alphabet';
 import { addStars, checkAchievements, recordAttempt } from '../../services/db';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { mulberry32, pickUnique, shuffle } from '../../utils/random';
-import { playId, sfxCorrect, sfxTap, sfxWrong } from '../../services/audio';
+import { speakId } from '../../services/speech';
+import { sfxCorrect, sfxTap, sfxWrong } from '../../services/audio';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StarsRow } from '../../components/ui/StarBadge';
@@ -53,7 +54,7 @@ export function MemoryGamePage() {
 
   async function finishGame(finalMoves: number, stars: number) {
     setResult({ stars });
-    void playId('fx-done');
+    void speakId('fx-done');
     if (student?.id) {
       await recordAttempt({
         studentId: student.id,
@@ -77,7 +78,7 @@ export function MemoryGamePage() {
 
     sfxTap();
     // Hear the letter name as the card is revealed — reinforces learning.
-    void playId(`letter-${CHAR_TO_ID.get(cards[i].char) ?? ''}`);
+    void speakId(`letter-${CHAR_TO_ID.get(cards[i].char) ?? ''}`);
     const next = [...flipped, i];
     setFlipped(next);
     if (next.length < 2) return;

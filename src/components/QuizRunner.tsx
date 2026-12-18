@@ -2,15 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ModuleName, QuizQuestion, QuizSummary } from '../types';
 import { shapeById } from '../content/colors-shapes';
 import { addStars, checkAchievements, recordAttempt } from '../services/db';
-import {
-  cancelSpeech,
-  playPraise,
-  playSequence,
-  playTryAgain,
-  sfxCorrect,
-  sfxTap,
-  sfxWrong,
-} from '../services/audio';
+import { sfxCorrect, sfxTap, sfxWrong } from '../services/audio';
+import { cancelPersianSpeech, speakIds, speakPraise, speakTryAgain } from '../services/speech';
 import { starsForQuizSummary } from '../core/scoring';
 import { toPersianDigits } from '../utils/persian';
 import { Button } from './ui/Button';
@@ -34,7 +27,7 @@ export function SpeakButton({ speak, label = 'پخش صدا' }: { speak?: string
   return (
     <button
       type="button"
-      onClick={() => void playSequence(speak)}
+      onClick={() => void speakIds(speak)}
       aria-label={label}
       title={label}
       className="absolute left-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-primary-soft text-xl shadow-sm transition hover:bg-indigo-100 active:scale-90"
@@ -168,8 +161,9 @@ interface QuizRunnerProps {
 /**
  * Shared quiz engine: renders questions, records every answer as an attempt
  * (first-try correctness, response time, hints), awards bonus stars at the
- * end and unlocks achievements. Every question is spoken aloud (bundled
- * Persian audio) and answers get sound feedback.
+ * end and unlocks achievements. Every question is spoken aloud with the AI
+ * voice (like «دانشیار هوشمند», bundled Persian audio as offline fallback)
+ * and answers get sound feedback.
  */
 export function QuizRunner({ title, questions, studentId, module, onExit, onRestart }: QuizRunnerProps) {
   const [index, setIndex] = useState(0);
@@ -184,13 +178,14 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
 
   const question = questions[index];
 
-  // Speak every new question automatically; stop audio when leaving.
+  // Speak every new question automatically (AI voice, bundled fallback);
+  // stop audio when leaving.
   useEffect(() => {
-    if (question?.speak?.length) void playSequence(question.speak);
-    return () => cancelSpeech();
+    if (question?.speak?.length) void speakIds(question.speak);
+    return () => cancelPersianSpeech();
   }, [question]);
 
-  useEffect(() => () => cancelSpeech(), []);
+  useEffect(() => () => cancelPersianSpeech(), []);
 
   async function handleSelect(optionIdx: number) {
     if (!question || selected !== null) return;
@@ -199,7 +194,7 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
       setWrongIdx(optionIdx);
       setAttemptsUsed((a) => a + 1);
       sfxWrong();
-      window.setTimeout(() => void playTryAgain(), 350);
+      window.setTimeout(() => void speakTryAgain(), 350);
       setTimeout(() => {
         setWrongIdx(null);
         setSelected(null);
@@ -212,7 +207,7 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
     const newFirstTryCorrect = firstTryCorrect + (firstTry ? 1 : 0);
     setFirstTryCorrect(newFirstTryCorrect);
     sfxCorrect();
-    window.setTimeout(() => void playPraise(), 400);
+    window.setTimeout(() => void speakPraise(), 400);
 
     await recordAttempt({
       studentId,

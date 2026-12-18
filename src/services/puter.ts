@@ -59,6 +59,12 @@ let loadPromise: Promise<PuterNamespace | null> | null = null;
 export function loadPuter(): Promise<PuterNamespace | null> {
   if (loadPromise) return loadPromise;
   loadPromise = new Promise((resolve) => {
+    // Unit tests must never touch the network — the AI layer is simply
+    // "unavailable" there, so every feature exercises its offline path.
+    if (import.meta.env?.MODE === 'test') {
+      resolve(null);
+      return;
+    }
     if (typeof document === 'undefined' || !isOnline()) {
       resolve(null);
       return;

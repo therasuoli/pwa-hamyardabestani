@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { COLORS, SHAPES } from '../../content/colors-shapes';
-import { playId, sfxTap } from '../../services/audio';
+import { sfxTap } from '../../services/audio';
+import { speakId } from '../../services/speech';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 
 /**
  * Learn page for the colors & shapes module. Tapping a color or shape
- * speaks its Persian name from the bundled audio set — a simple,
- * self-paced "listen & repeat" discovery experience.
+ * speaks its Persian name with the unified AI voice (bundled clip when
+ * offline) — a simple, self-paced "listen & repeat" discovery experience.
  */
 export function ColorsPage() {
   const navigate = useNavigate();
@@ -19,7 +20,7 @@ export function ColorsPage() {
   async function hear(label: string, audioId: string) {
     sfxTap();
     setLastHeard(label);
-    await playId(audioId);
+    await speakId(audioId);
     setLastHeard(null);
   }
 

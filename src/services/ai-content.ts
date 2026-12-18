@@ -10,8 +10,7 @@
 
 import { z } from 'zod';
 import { chatWithTutor } from './puter';
-import { speakPersian } from './speech';
-import { playId } from './audio';
+import { speakContent } from './speech';
 import { dictationAudioId, type DictationWord } from '../content/dictation';
 import type { Grade } from '../types';
 
@@ -119,13 +118,11 @@ export function loadAiDictation(grade: Grade): DictationWord[] | null {
   }
 }
 
-/** AI words have no bundled MP3 — they are spoken on the fly. */
-export function isAiWord(word: DictationWord): boolean {
-  return word.id.startsWith('ai-');
-}
-
-/** Play a dictation word through the right channel (bundled file or TTS). */
+/**
+ * Play a dictation word through the unified speaker — AI words are spoken
+ * on the fly, bundled words keep their MP3 as the offline fallback; online
+ * both use the same natural AI voice as «دانشیار هوشمند».
+ */
 export function playDictationWord(word: DictationWord): Promise<void> {
-  if (isAiWord(word)) return speakPersian(word.word);
-  return playId(dictationAudioId(word));
+  return speakContent(word.word, dictationAudioId(word));
 }

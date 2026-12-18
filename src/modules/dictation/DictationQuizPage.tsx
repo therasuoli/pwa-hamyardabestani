@@ -1,16 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { dictationWordsForGrade } from '../../content/dictation';
-import {
-  cancelSpeech,
-  playPraise,
-  playTryAgain,
-  sfxCorrect,
-  sfxTap,
-  sfxWrong,
-} from '../../services/audio';
+import { sfxCorrect, sfxTap, sfxWrong } from '../../services/audio';
+import { cancelPersianSpeech, speakPraise, speakTryAgain } from '../../services/speech';
 import { loadAiDictation, playDictationWord } from '../../services/ai-content';
-import { cancelPersianSpeech } from '../../services/speech';
 import { addStars, checkAchievements, recordAttempt } from '../../services/db';
 import { starsForQuizSummary } from '../../core/scoring';
 import { mulberry32, shuffle } from '../../utils/random';
@@ -67,13 +60,10 @@ export function DictationQuizPage() {
   const word = words[index];
 
   // Speak the dictation word on every new question; stop when leaving.
-  // Bundled words play their MP3; AI words are spoken on the fly (TTS chain).
+  // Every word uses the unified AI voice (bundled MP3 as offline fallback).
   useEffect(() => {
     if (word) void playDictationWord(word);
-    return () => {
-      cancelSpeech();
-      cancelPersianSpeech(); // AI words are spoken by the speech service
-    };
+    return () => cancelPersianSpeech();
   }, [word]);
 
   // Deterministic tile layout per question: word letters + 2 distractors.
@@ -87,7 +77,6 @@ export function DictationQuizPage() {
 
   useEffect(
     () => () => {
-      cancelSpeech();
       cancelPersianSpeech();
     },
     [],
@@ -102,7 +91,7 @@ export function DictationQuizPage() {
     const newFirstTryCorrect = firstTryCorrect + (firstTry ? 1 : 0);
     setFirstTryCorrect(newFirstTryCorrect);
     sfxCorrect();
-    window.setTimeout(() => void playPraise(), 400);
+    window.setTimeout(() => void speakPraise(), 400);
 
     await recordAttempt({
       studentId: student.id,
@@ -145,7 +134,7 @@ export function DictationQuizPage() {
       } else {
         setWrongFlash(true);
         sfxWrong();
-        window.setTimeout(() => void playTryAgain(), 350);
+        window.setTimeout(() => void speakTryAgain(), 350);
         window.setTimeout(() => {
           setWrongFlash(false);
           setPicked([]);

@@ -9,7 +9,8 @@ import {
 } from '../../content/handwriting';
 import { recordAttempt } from '../../services/db';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
-import { cancelSpeech, playId, sfxCorrect, sfxTap, sfxWrong } from '../../services/audio';
+import { cancelPersianSpeech, speakId } from '../../services/speech';
+import { sfxCorrect, sfxTap, sfxWrong } from '../../services/audio';
 import { TraceCanvas } from './TraceCanvas';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -32,8 +33,8 @@ export function TracePage() {
   const letterId = letter?.id;
   const audioId = letter ? traceAudioId(letter) : undefined;
   useEffect(() => {
-    if (audioId) void playId(audioId);
-    return () => cancelSpeech();
+    if (audioId) void speakId(audioId);
+    return () => cancelPersianSpeech();
   }, [audioId]);
 
   // Moving to another letter (via "حرف بعدی") must start a fresh attempt.
@@ -74,7 +75,7 @@ export function TracePage() {
       sfxTap();
     } else if (isPass) {
       sfxCorrect();
-      void playId('fx-praise-2');
+      void speakId('fx-praise-2');
     } else {
       sfxWrong();
     }
@@ -111,7 +112,7 @@ export function TracePage() {
           type="button"
           onClick={() => {
             sfxTap();
-            void playId(traceAudioId(letter));
+            void speakId(traceAudioId(letter));
           }}
           aria-label={`شنیدن نام ${letter.name}`}
           className="flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft text-primary transition hover:bg-indigo-100 active:scale-90"

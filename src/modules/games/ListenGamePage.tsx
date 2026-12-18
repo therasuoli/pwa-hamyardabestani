@@ -4,7 +4,8 @@ import { PERSIAN_ALPHABET } from '../../content/alphabet';
 import { addStars, checkAchievements, recordAttempt } from '../../services/db';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { mulberry32, pickUnique, randInt, shuffle } from '../../utils/random';
-import { cancelSpeech, playSequence, sfxCorrect, sfxTap, sfxWrong } from '../../services/audio';
+import { cancelPersianSpeech, speakIds } from '../../services/speech';
+import { sfxCorrect, sfxTap, sfxWrong } from '../../services/audio';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { SpeakerIcon } from '../../components/QuizRunner';
@@ -56,11 +57,11 @@ export function ListenGamePage() {
 
   // Speak the letter name when the round starts and on demand.
   useEffect(() => {
-    if (round && !done) void playSequence([`letter-${round.letterId}`]);
-    return () => cancelSpeech();
+    if (round && !done) void speakIds([`letter-${round.letterId}`]);
+    return () => cancelPersianSpeech();
   }, [round, done]);
 
-  useEffect(() => () => cancelSpeech(), []);
+  useEffect(() => () => cancelPersianSpeech(), []);
 
   async function finish(firstTry: number) {
     const stars = firstTry >= 8 ? 3 : firstTry >= 5 ? 2 : 1;
@@ -125,7 +126,7 @@ export function ListenGamePage() {
 
   function replay() {
     sfxTap();
-    if (round) void playSequence([`letter-${round.letterId}`]);
+    if (round) void speakIds([`letter-${round.letterId}`]);
   }
 
   function reset() {

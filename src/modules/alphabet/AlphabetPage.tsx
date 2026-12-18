@@ -3,7 +3,8 @@ import { PERSIAN_ALPHABET } from '../../content/alphabet';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { SpeakerIcon } from '../../components/QuizRunner';
-import { speakLetter, sfxTap } from '../../services/audio';
+import { speakLetter } from '../../services/speech';
+import { sfxTap } from '../../services/audio';
 import { toPersianDigits } from '../../utils/persian';
 
 /** Rotating pastel palette so the letter grid looks playful, not uniform. */

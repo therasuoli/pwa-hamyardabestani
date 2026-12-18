@@ -5,10 +5,10 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StarBadge } from '../../components/ui/StarBadge';
 import { toPersianDigits } from '../../utils/persian';
-import { playId, sfxTap, useAudioSettings } from '../../services/audio';
-import { cancelPersianSpeech, speakPersian } from '../../services/speech';
+import { sfxTap, useAudioSettings } from '../../services/audio';
+import { cancelPersianSpeech, speakId, speakPersian } from '../../services/speech';
 
-const APP_VERSION = '0.8.0';
+const APP_VERSION = '0.9.0';
 
 function Toggle({
   label,
@@ -109,7 +109,7 @@ export function SettingsPage() {
           className="mt-3 w-full"
           onClick={() => {
             sfxTap();
-            void playId('fx-welcome');
+            void speakId('fx-welcome');
           }}
         >
           آزمایش صدا 🔈

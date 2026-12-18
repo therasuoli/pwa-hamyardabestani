@@ -4,7 +4,8 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StarBadge } from '../../components/ui/StarBadge';
 import { toPersianDigits } from '../../utils/persian';
-import { playId, sfxTap } from '../../services/audio';
+import { sfxTap } from '../../services/audio';
+import { speakId } from '../../services/speech';
 import { GRADE_LABELS } from '../../content/dictation';
 import { TabIcon } from '../../components/ui/TabIcon';
 
@@ -69,7 +70,7 @@ export function HomePage() {
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-l from-violet-600 via-primary to-indigo-500 p-5 text-white shadow-toy">
         <button
           type="button"
-          onClick={() => void playId('fx-welcome')}
+          onClick={() => void speakId('fx-welcome')}
           aria-label="پخش سلام و خوش‌آمد"
           className="absolute left-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/20 text-white transition hover:bg-white/30 active:scale-90"
         >

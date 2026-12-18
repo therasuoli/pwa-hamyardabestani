@@ -5,7 +5,8 @@ import { findTraceLetter } from '../../content/handwriting';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { SpeakerIcon } from '../../components/QuizRunner';
-import { playSequence, cancelSpeech, sfxTap, speakExampleWord, speakLetter } from '../../services/audio';
+import { cancelPersianSpeech, speakExampleWord, speakIds, speakLetter } from '../../services/speech';
+import { sfxTap } from '../../services/audio';
 
 const FORM_LABELS = [
   { key: 'isolated', label: 'جدا' },
@@ -18,10 +19,10 @@ export function LetterDetailPage() {
   const { id } = useParams();
   const letter = id ? findLetter(id) : undefined;
 
-  // Greet the letter with its name and example word, spoken aloud.
+  // Greet the letter with its name and example word, spoken aloud (AI voice).
   useEffect(() => {
-    if (letter) void playSequence([`letter-${letter.id}`, `word-${letter.id}`]);
-    return () => cancelSpeech();
+    if (letter) void speakIds([`letter-${letter.id}`, `word-${letter.id}`]);
+    return () => cancelPersianSpeech();
   }, [letter?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!letter) {

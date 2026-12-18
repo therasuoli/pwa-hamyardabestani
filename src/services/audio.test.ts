@@ -11,11 +11,10 @@ import {
   playSequence,
   playTryAgain,
   readingWordAudioId,
-  speakExampleWord,
-  speakLetter,
   useAudioHint,
   useAudioSettings,
 } from './audio';
+import { speakExampleWord, speakLetter } from './speech';
 
 /* ---------------------------------------------------------------- */
 /* Fake HTMLAudioElement                                             */
@@ -223,7 +222,9 @@ describe('number composition', () => {
 });
 
 describe('domain helpers', () => {
-  it('speakLetter / speakExampleWord / reading word id produce file ids', async () => {
+  it('speakLetter / speakExampleWord speak the bundled MP3 when AI is unavailable', async () => {
+    // In tests the AI layer is offline by design (see puter.ts) — the
+    // unified pipeline falls back to the bundled clips.
     await speakLetter('be');
     await speakExampleWord('be');
     expect(played).toEqual(['letter-be.mp3', 'word-be.mp3']);
