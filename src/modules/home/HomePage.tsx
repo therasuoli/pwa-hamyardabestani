@@ -4,6 +4,8 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StarBadge } from '../../components/ui/StarBadge';
 import { toPersianDigits } from '../../utils/persian';
+import { formatJalaliLong, persianWeekday } from '../../utils/jalali';
+import { SHIFT_LABELS, effectiveShift, useScheduleStore } from '../../store/schedule-store';
 import { sfxTap } from '../../services/audio';
 import { speakId } from '../../services/speech';
 import { GRADE_LABELS } from '../../content/dictation';
@@ -44,6 +46,10 @@ function ModuleIcon({ module }: { module: (typeof MODULES)[number] }) {
 
 export function HomePage() {
   const { student, loading } = useActiveStudent();
+  const schedule = useScheduleStore();
+  const today = new Date();
+  const todayShift = effectiveShift(schedule, today);
+  const todaySubjects = (schedule.days[persianWeekday(today)] ?? []).length;
 
   if (loading) {
     return <div className="py-16 text-center text-slate-400">در حال بارگذاری…</div>;
@@ -95,6 +101,26 @@ export function HomePage() {
           <StarBadge stars={student.stars} tone="onDark" className="text-base" />
         </div>
       </div>
+
+      {/* Today — Shamsi date + class shift, one tap to the full schedule */}
+      <Link to="/schedule" onClick={() => sfxTap()} className="mt-4 block">
+        <Card className="flex items-center gap-3 border-0 bg-sky-50 shadow-card transition hover:shadow-md">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-primary">
+            <TabIcon name="schedule" className="h-6 w-6" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-black text-slate-800">{formatJalaliLong(today)}</span>
+            <span className="block text-xs text-slate-500">
+              {todayShift
+                ? `شیفت ${SHIFT_LABELS[todayShift]} — ${
+                    todaySubjects > 0 ? `${toPersianDigits(todaySubjects)} درس امروز` : 'برنامه امروز را ببین'
+                  }`
+                : 'امروز تعطیل است — برنامه هفته را ببین'}
+            </span>
+          </span>
+          <span className="text-2xl text-slate-300" aria-hidden="true">‹</span>
+        </Card>
+      </Link>
 
       {/* Modules — two-column grid of compact vertical cards */}
       <div className="mt-5 grid grid-cols-2 gap-3">

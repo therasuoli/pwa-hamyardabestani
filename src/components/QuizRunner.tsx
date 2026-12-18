@@ -3,7 +3,7 @@ import type { ModuleName, QuizQuestion, QuizSummary } from '../types';
 import { shapeById } from '../content/colors-shapes';
 import { addStars, checkAchievements, recordAttempt } from '../services/db';
 import { sfxCorrect, sfxTap, sfxWrong } from '../services/audio';
-import { cancelPersianSpeech, speakIds, speakPraise, speakTryAgain } from '../services/speech';
+import { cancelPersianSpeech, speakIds, speakPersian, speakPraise, speakTryAgain } from '../services/speech';
 import { starsForQuizSummary } from '../core/scoring';
 import { toPersianDigits } from '../utils/persian';
 import { Button } from './ui/Button';
@@ -178,10 +178,12 @@ export function QuizRunner({ title, questions, studentId, module, onExit, onRest
 
   const question = questions[index];
 
-  // Speak every new question automatically (AI voice, bundled fallback);
-  // stop audio when leaving.
+  // Speak every new question automatically — AI questions carry plain text
+  // for the unified AI speaker, bundled ones keep their audio-id sequence
+  // (AI voice + bundled MP3 fallback). Stops audio when leaving.
   useEffect(() => {
-    if (question?.speak?.length) void speakIds(question.speak);
+    if (question?.speakText) void speakPersian(question.speakText);
+    else if (question?.speak?.length) void speakIds(question.speak);
     return () => cancelPersianSpeech();
   }, [question]);
 

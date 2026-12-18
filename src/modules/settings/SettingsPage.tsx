@@ -8,7 +8,7 @@ import { toPersianDigits } from '../../utils/persian';
 import { sfxTap, useAudioSettings } from '../../services/audio';
 import { cancelPersianSpeech, speakId, speakPersian } from '../../services/speech';
 
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '1.0.0';
 
 function Toggle({
   label,
@@ -52,7 +52,7 @@ function Toggle({
 
 export function SettingsPage() {
   const { student, loading } = useActiveStudent();
-  const { sfxEnabled, voiceEnabled, volume, setSfxEnabled, setVoiceEnabled, setVolume } = useAudioSettings();
+  const { sfxEnabled, voiceEnabled, volume, speechRate, setSfxEnabled, setVoiceEnabled, setVolume, setSpeechRate } = useAudioSettings();
   const [aiVoicePlaying, setAiVoicePlaying] = useState(false);
 
   function testAiVoice(): void {
@@ -103,6 +103,23 @@ export function SettingsPage() {
             className="mt-2 w-full accent-indigo-600"
             dir="ltr"
           />
+        </div>
+        <div className="mt-3 rounded-2xl bg-slate-50 px-4 py-3">
+          <label htmlFor="speech-rate" className="block font-black text-slate-700">
+            سرعت سخنگو: {toPersianDigits(Math.round(speechRate * 100))}٪
+          </label>
+          <input
+            id="speech-rate"
+            type="range"
+            min={85}
+            max={140}
+            step={5}
+            value={Math.round(speechRate * 100)}
+            onChange={(e) => setSpeechRate(Number(e.target.value) / 100)}
+            className="mt-2 w-full accent-indigo-600"
+            dir="ltr"
+          />
+          <p className="mt-1 text-xs text-slate-500">پیش‌فرض ۱۱۵٪ — روان و کمی تندتر از معمول؛ برای تلفظ طبیعی‌تر، لحن صدا تغییر نمی‌کند.</p>
         </div>
         <Button
           variant="secondary"

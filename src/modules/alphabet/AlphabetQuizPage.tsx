@@ -1,17 +1,21 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { generateAlphabetQuiz } from '../../core/generators/alphabet-generators';
 import { QuizRunner } from '../../components/QuizRunner';
+import { AiQuizLauncher } from '../../components/AiQuizLauncher';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { Link } from 'react-router-dom';
+import type { QuizQuestion } from '../../types';
 
 export function AlphabetQuizPage() {
   const navigate = useNavigate();
   const { student, loading } = useActiveStudent();
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1_000_000_000));
-  const questions = useMemo(() => generateAlphabetQuiz(seed), [seed]);
+  const [aiQuestions, setAiQuestions] = useState<QuizQuestion[] | null>(null);
+  const [aiRun, setAiRun] = useState(0);
+  const bundledQuestions = useMemo(() => generateAlphabetQuiz(seed), [seed]);
+  const questions = aiQuestions ?? bundledQuestions;
 
   if (loading) return <div className="py-16 text-center text-slate-400">در حال بارگذاری…</div>;
   if (!student?.id) {
@@ -26,14 +30,32 @@ export function AlphabetQuizPage() {
   }
 
   return (
-    <QuizRunner
-      key={seed}
-      title="آزمون الفبا"
-      questions={questions}
-      studentId={student.id}
-      module="alphabet"
-      onExit={() => navigate('/alphabet')}
-      onRestart={() => setSeed(Math.floor(Math.random() * 1_000_000_000))}
-    />
+    <div>
+      <QuizRunner
+        key={aiQuestions ? `ai-${aiRun}` : `bundled-${seed}`}
+        title={aiQuestions ? 'آزمون الفبا — دانشیار هوشمند' : 'آزمون الفبا'}
+        questions={questions}
+        studentId={student.id}
+        module="alphabet"
+        onExit={() => {
+          setAiQuestions(null);
+          navigate('/alphabet');
+        }}
+        onRestart={() => {
+          if (aiQuestions) setAiRun((r) => r + 1);
+          else setSeed(Math.floor(Math.random() * 1_000_000_000));
+        }}
+      />
+      {!aiQuestions && (
+        <AiQuizLauncher
+          module="alphabet"
+          grade={student.grade}
+          onReady={(qs) => {
+            setAiQuestions(qs);
+            setAiRun((r) => r + 1);
+          }}
+        />
+      )}
+    </div>
   );
 }

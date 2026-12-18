@@ -2,15 +2,20 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { generateColorsQuiz } from '../../core/generators/colors-generators';
 import { QuizRunner } from '../../components/QuizRunner';
+import { AiQuizLauncher } from '../../components/AiQuizLauncher';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import type { QuizQuestion } from '../../types';
 
 export function ColorsQuizPage() {
   const navigate = useNavigate();
   const { student, loading } = useActiveStudent();
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1_000_000_000));
-  const questions = useMemo(() => generateColorsQuiz(seed), [seed]);
+  const [aiQuestions, setAiQuestions] = useState<QuizQuestion[] | null>(null);
+  const [aiRun, setAiRun] = useState(0);
+  const bundledQuestions = useMemo(() => generateColorsQuiz(seed), [seed]);
+  const questions = aiQuestions ?? bundledQuestions;
 
   if (loading) return <div className="py-16 text-center text-slate-400">در حال بارگذاری…</div>;
   if (!student?.id) {
@@ -25,14 +30,32 @@ export function ColorsQuizPage() {
   }
 
   return (
-    <QuizRunner
-      key={seed}
-      title="آزمون رنگ‌ها و شکل‌ها"
-      questions={questions}
-      studentId={student.id}
-      module="colors"
-      onExit={() => navigate('/colors')}
-      onRestart={() => setSeed(Math.floor(Math.random() * 1_000_000_000))}
-    />
+    <div>
+      <QuizRunner
+        key={aiQuestions ? `ai-${aiRun}` : `bundled-${seed}`}
+        title={aiQuestions ? 'آزمون رنگ‌ها — دانشیار هوشمند' : 'آزمون رنگ‌ها و شکل‌ها'}
+        questions={questions}
+        studentId={student.id}
+        module="colors"
+        onExit={() => {
+          setAiQuestions(null);
+          navigate('/colors');
+        }}
+        onRestart={() => {
+          if (aiQuestions) setAiRun((r) => r + 1);
+          else setSeed(Math.floor(Math.random() * 1_000_000_000));
+        }}
+      />
+      {!aiQuestions && (
+        <AiQuizLauncher
+          module="colors"
+          grade={student.grade}
+          onReady={(qs) => {
+            setAiQuestions(qs);
+            setAiRun((r) => r + 1);
+          }}
+        />
+      )}
+    </div>
   );
 }

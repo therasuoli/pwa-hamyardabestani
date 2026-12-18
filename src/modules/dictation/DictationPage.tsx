@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { GRADE_LABELS, dictationWordsForGrade } from '../../content/dictation';
-import { generateDictationWords, saveAiDictation, playDictationWord } from '../../services/ai-content';
+import { generateDictationWords, saveAiDictation, playDictationWord, DIFFICULTY_LABELS, type AiDifficulty } from '../../services/ai-content';
 import { isOnline } from '../../services/puter';
 import { sfxTap } from '../../services/audio';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
@@ -12,11 +12,13 @@ import { SpeakerIcon } from '../../components/QuizRunner';
 import type { Grade } from '../../types';
 
 const GRADES: Grade[] = [1, 2, 3, 4, 5, 6];
+const DIFFICULTIES: AiDifficulty[] = ['easy', 'medium', 'hard'];
 
 export function DictationPage() {
   const { student, loading } = useActiveStudent();
   const navigate = useNavigate();
   const [grade, setGrade] = useState<Grade>(student?.grade ?? 1);
+  const [difficulty, setDifficulty] = useState<AiDifficulty>('medium');
   const [aiState, setAiState] = useState<'idle' | 'loading' | 'error'>('idle');
   const words = dictationWordsForGrade(grade);
   const online = isOnline();
@@ -25,7 +27,7 @@ export function DictationPage() {
     if (aiState === 'loading') return;
     sfxTap();
     setAiState('loading');
-    const aiWords = await generateDictationWords(grade);
+    const aiWords = await generateDictationWords(grade, 8, difficulty);
     if (aiWords) {
       saveAiDictation(aiWords);
       navigate(`/dictation/quiz?grade=${grade}&ai=1`);
@@ -83,34 +85,52 @@ export function DictationPage() {
       </div>
 
       {/* AI-fresh practice — optional online layer, bundled quiz stays untouched */}
-      <button
-        type="button"
-        onClick={() => void startAiDictation()}
-        disabled={aiState === 'loading' || !online}
-        className="mt-4 flex w-full items-center gap-3 rounded-2xl bg-gradient-to-l from-violet-600 via-primary to-indigo-500 p-4 text-right text-white shadow-toy transition active:scale-[0.99] disabled:opacity-50"
-      >
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-3xl" aria-hidden="true">
-          ✨
-        </span>
-        <span className="flex-1">
-          <span className="block font-black">تمرین تازه با دانشیار هوشمند</span>
-          <span className="block text-sm text-white/85">
-            {aiState === 'loading'
-              ? 'دانشیار دارد کلمه‌ها را می‌سازد…'
-              : !online
-                ? 'برای این بخش اینترنت لازم است'
-                : `کلمه‌های جدید برای پایه ${GRADE_LABELS[grade]} می‌سازد (اینترنت لازم است)`}
+      <div className="mt-4 rounded-3xl bg-gradient-to-l from-violet-600 via-primary to-indigo-500 p-4 text-white shadow-toy">
+        <div className="flex items-center gap-2">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-2xl" aria-hidden="true">
+            ✨
           </span>
-        </span>
-      </button>
-
-      {aiState === 'error' && (
-        <Card className="mt-3 bg-amber-50 text-center">
-          <p className="text-sm font-bold text-accent">
+          <div className="min-w-0 flex-1">
+            <p className="font-black">تمرین تازه با دانشیار هوشمند</p>
+            <p className="text-sm text-white/85">سطح سختی کلمه‌ها را انتخاب کن (اینترنت لازم است)</p>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {DIFFICULTIES.map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => {
+                sfxTap();
+                setDifficulty(d);
+              }}
+              aria-pressed={difficulty === d}
+              className={`rounded-2xl px-2 py-2 text-sm font-black transition ${
+                difficulty === d ? 'bg-white text-primary shadow' : 'bg-white/15 text-white hover:bg-white/25'
+              }`}
+            >
+              {DIFFICULTY_LABELS[d]}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => void startAiDictation()}
+          disabled={aiState === 'loading' || !online}
+          className="mt-3 w-full rounded-2xl bg-white px-4 py-3 font-black text-primary shadow transition active:scale-[0.98] disabled:opacity-60"
+        >
+          {aiState === 'loading'
+            ? 'دانشیار دارد کلمه‌ها را می‌سازد…'
+            : !online
+              ? 'برای این بخش اینترنت لازم است'
+              : `کلمه‌های ${DIFFICULTY_LABELS[difficulty]} برای پایه ${GRADE_LABELS[grade]} بساز`}
+        </button>
+        {aiState === 'error' && (
+          <p className="mt-2 rounded-xl bg-white/90 px-3 py-2 text-xs font-bold text-accent">
             دانشیار این‌بار کلمه‌ها را نساخت. اینترنت را بررسی کن و دوباره امتحان کن — آزمون اصلی بدون اینترنت هم هست.
           </p>
-        </Card>
-      )}
+        )}
+      </div>
 
       <Link to={`/dictation/quiz?grade=${grade}`} className="mt-5 block">
         <Card className="flex items-center gap-3 border-0 bg-teal-50 shadow-card transition hover:shadow-md">

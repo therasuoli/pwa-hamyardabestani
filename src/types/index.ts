@@ -95,6 +95,12 @@ export interface QuizQuestion {
    * services/audio). e.g. ['num-3', 'op-plus', 'num-4', 'op-equals'].
    */
   speak?: string[];
+  /**
+   * Plain Persian text spoken for this question through the unified AI
+   * speaker — used by AI-generated questions that have no bundled clip
+   * ids. Takes priority over `speak` when both are present.
+   */
+  speakText?: string;
 }
 
 export interface QuizSummary {

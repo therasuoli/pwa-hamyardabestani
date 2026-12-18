@@ -3,6 +3,7 @@ import { HashRouter, Link, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 import { warmAudioCache } from './services/audio';
+import { startScheduleNotifier } from './services/schedule-notifier';
 import { HomePage } from './modules/home/HomePage';
 import { ProfilesPage } from './modules/profiles/ProfilesPage';
 import { AlphabetPage } from './modules/alphabet/AlphabetPage';
@@ -26,6 +27,7 @@ import { ListenGamePage } from './modules/games/ListenGamePage';
 import { NumbersPage } from './modules/math/NumbersPage';
 import { ProgressPage } from './modules/progress/ProgressPage';
 import { ParentPage } from './modules/parent/ParentPage';
+import { SchedulePage } from './modules/schedule/SchedulePage';
 import { SettingsPage } from './modules/settings/SettingsPage';
 
 function NotFoundPage() {
@@ -47,6 +49,11 @@ export default function App() {
     const timer = window.setTimeout(() => void warmAudioCache(), 6000);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // The daily class-schedule alarm + notification loop (30 s tick while
+  // the app is open; fires once per day at the parent-set time, with a
+  // catch-up ring when the app opens after that time).
+  useEffect(() => startScheduleNotifier(), []);
 
   return (
     <HashRouter>
@@ -76,6 +83,7 @@ export default function App() {
           <Route path="/games/listen" element={<ListenGamePage />} />
           <Route path="/progress" element={<ProgressPage />} />
           <Route path="/parent" element={<ParentPage />} />
+          <Route path="/schedule" element={<SchedulePage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

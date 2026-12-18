@@ -37,9 +37,12 @@ interface AudioSettings {
   voiceEnabled: boolean;
   /** 0..1 */
   volume: number;
+  /** Playback speed of the AI voice (0.85..1.4; 1.15 = faster, fluent). */
+  speechRate: number;
   setSfxEnabled: (v: boolean) => void;
   setVoiceEnabled: (v: boolean) => void;
   setVolume: (v: number) => void;
+  setSpeechRate: (v: number) => void;
 }
 
 const STORAGE_KEY = 'hamyar.audio';
@@ -48,6 +51,11 @@ interface PersistedAudio {
   sfxEnabled: boolean;
   voiceEnabled: boolean;
   volume: number;
+  speechRate: number;
+}
+
+function clampRate(v: number): number {
+  return Math.min(1.4, Math.max(0.85, v));
 }
 
 function loadPersisted(): PersistedAudio {
@@ -59,17 +67,23 @@ function loadPersisted(): PersistedAudio {
         sfxEnabled: p.sfxEnabled ?? true,
         voiceEnabled: p.voiceEnabled ?? true,
         volume: typeof p.volume === 'number' ? Math.min(1, Math.max(0, p.volume)) : 0.9,
+        speechRate: typeof p.speechRate === 'number' ? clampRate(p.speechRate) : 1.15,
       };
     }
   } catch {
     // corrupted storage — fall back to defaults
   }
-  return { sfxEnabled: true, voiceEnabled: true, volume: 0.9 };
+  return { sfxEnabled: true, voiceEnabled: true, volume: 0.9, speechRate: 1.15 };
 }
 
 function persist(s: AudioSettings): void {
   try {
-    const data: PersistedAudio = { sfxEnabled: s.sfxEnabled, voiceEnabled: s.voiceEnabled, volume: s.volume };
+    const data: PersistedAudio = {
+      sfxEnabled: s.sfxEnabled,
+      voiceEnabled: s.voiceEnabled,
+      volume: s.volume,
+      speechRate: s.speechRate,
+    };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
     // storage unavailable — keep in-memory settings only
@@ -88,6 +102,10 @@ export const useAudioSettings = create<AudioSettings>((set, get) => ({
   },
   setVolume: (v) => {
     set({ volume: Math.min(1, Math.max(0, v)) });
+    persist(get());
+  },
+  setSpeechRate: (v) => {
+    set({ speechRate: clampRate(v) });
     persist(get());
   },
 }));
@@ -401,6 +419,17 @@ export function sfxTap(): void {
   const ctx = getCtx();
   if (!ctx) return;
   tone(ctx, { freq: 880, start: 0, duration: 0.06, type: 'sine', gain: 0.1 });
+}
+
+/** Two-tone "school bell" for the daily class-schedule alarm. */
+export function playAlarmChime(): void {
+  if (!useAudioSettings.getState().sfxEnabled) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  // ding — ding — ding (E5, C5, E5) with a soft triangle wave
+  tone(ctx, { freq: 659.25, start: 0, duration: 0.3, type: 'triangle', gain: 0.2 });
+  tone(ctx, { freq: 523.25, start: 0.35, duration: 0.3, type: 'triangle', gain: 0.18 });
+  tone(ctx, { freq: 659.25, start: 0.7, duration: 0.45, type: 'triangle', gain: 0.2 });
 }
 
 /* ------------------------------------------------------------------ */

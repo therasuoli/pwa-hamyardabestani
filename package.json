@@ -3,7 +3,7 @@
   "description": "اپلیکیشن آموزشی رایگان و آفلاین برای دانش‌آموزان ابتدایی — الفبا، ریاضی، املا، خوشنویسی و بازی‌های یادگیری",
   "author": "هادی رسولی (Hadi Rasouli)",
   "private": true,
-  "version": "0.9.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -24,12 +24,13 @@ const TABS: Tab[] = [
 
 /** Everything else lives in the «بیشتر» sheet — one tap away, never crowded. */
 const MORE_ITEMS: Tab[] = [
+  { to: '/schedule', label: 'برنامه کلاسی', icon: 'schedule' },
   { to: '/profiles', label: 'تغییر دانش‌آموز', icon: 'profile' },
   { to: '/parent', label: 'پنل والدین', icon: 'parent' },
   { to: '/settings', label: 'تنظیمات', icon: 'settings' },
 ];
 
-const MORE_ACTIVE_PREFIXES = ['/parent', '/settings', '/profiles'];
+const MORE_ACTIVE_PREFIXES = ['/parent', '/settings', '/profiles', '/schedule'];
 
 export function AppShell() {
   const navigate = useNavigate();

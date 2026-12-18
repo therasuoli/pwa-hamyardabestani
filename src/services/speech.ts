@@ -55,6 +55,9 @@ interface PlayableAudio {
   play(): Promise<void> | void;
   pause(): void;
   volume?: number;
+  playbackRate?: number;
+  preservesPitch?: boolean;
+  webkitPreservesPitch?: boolean;
   addEventListener?(type: string, listener: () => void): void;
   removeEventListener?(type: string, listener: () => void): void;
 }
@@ -62,9 +65,9 @@ interface PlayableAudio {
 const ASSISTANT_TTS_TIMEOUT_MS = 20_000;
 /** Short content (letters, words, prompts) falls back sooner. */
 const CONTENT_TTS_TIMEOUT_MS = 9_000;
-/** Warm teacher-style delivery for the kid-facing OpenAI voice. */
+/** Fluent, lively teacher style for the kid-facing OpenAI voice. */
 const OPENAI_TTS_INSTRUCTIONS =
-  'صدای یک معلم مهربان فارسی‌زبان برای کودک ۶ تا ۱۲ ساله؛ گرم، شمرده و واضح بخوان.';
+  'صدای یک معلم مهربان و پرانرژی فارسی‌زبان برای کودک ۶ تا ۱۲ ساله؛ روان، شیوا و شاد بخوان و مکث طولانی نگیر.';
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -229,6 +232,15 @@ function playVoice(voice: string | PlayableAudio, volume: number): Promise<boole
     }
     const audio = el;
     if (typeof audio.volume === 'number') audio.volume = volume;
+    // «سرعت سخنگو» — the parent-set playback speed, applied to the AI clip
+    // itself. preservesPitch keeps the voice natural (no chipmunk effect);
+    // the webkit alias covers older Safari.
+    const rate = useAudioSettings.getState().speechRate;
+    if (typeof audio.playbackRate === 'number') {
+      audio.playbackRate = rate;
+      if ('preservesPitch' in audio) audio.preservesPitch = true;
+      if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true;
+    }
 
     let settled = false;
     let streamFailed = false;
@@ -322,7 +334,8 @@ function speakWithBrowser(chunk: string, volume: number): Promise<boolean> {
       const utter = new SpeechSynthesisUtterance(chunk);
       utter.lang = voice.lang;
       utter.voice = voice;
-      utter.rate = 0.95; // natural, fluent pace
+      // Fluent pace × the parent-set speed (kept inside the sensible band).
+      utter.rate = Math.min(2, 0.95 * useAudioSettings.getState().speechRate);
       utter.pitch = 1;
       utter.volume = volume;
       let settled = false;

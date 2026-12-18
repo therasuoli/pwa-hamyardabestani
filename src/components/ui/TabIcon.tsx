@@ -6,7 +6,8 @@ export type TabIconName =
   | 'settings'
   | 'assistant'
   | 'more'
-  | 'profile';
+  | 'profile'
+  | 'schedule';
 
 /**
  * Modern stroke icons for the bottom toolbar (drawn inline, no emoji).
@@ -72,6 +73,16 @@ const PATHS: Record<TabIconName, React.ReactNode> = {
     <>
       <circle cx="12" cy="8.2" r="3.7" />
       <path d="M5 20.4a7.3 7.3 0 0 1 14 0" />
+    </>
+  ),
+  schedule: (
+    <>
+      <rect x="3.4" y="5" width="17.2" height="15.6" rx="2.6" />
+      <path d="M8 3v4" />
+      <path d="M16 3v4" />
+      <path d="M3.4 10h17.2" />
+      <path d="M8 14h3" />
+      <path d="M8 17h6" />
     </>
   ),
 };

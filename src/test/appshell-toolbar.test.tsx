@@ -45,6 +45,7 @@ describe('decluttered toolbar', () => {
   it('opens the «بیشتر» sheet with the low-traffic destinations', () => {
     renderShell();
     fireEvent.click(screen.getByRole('button', { name: 'منوی بیشتر' }));
+    expect(screen.getByText('برنامه کلاسی')).toBeInTheDocument();
     expect(screen.getByText('تغییر دانش‌آموز')).toBeInTheDocument();
     expect(screen.getByText('پنل والدین')).toBeInTheDocument();
     expect(screen.getByText('تنظیمات')).toBeInTheDocument();
