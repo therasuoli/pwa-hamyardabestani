@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { TraceCanvas } from '../modules/handwriting/TraceCanvas';
 import { TracePage } from '../modules/handwriting/TracePage';
@@ -58,10 +58,14 @@ describe('TraceCanvas — pointer drawing must never crash (regression)', () => 
 
     // The component must still be mounted...
     expect(traceCanvasSvg()).toBeTruthy();
-    // ...and the freehand stroke must be recorded as a polyline.
-    const polylines = svg.querySelectorAll('polyline');
-    expect(polylines.length).toBeGreaterThanOrEqual(1);
+    // ...and the freehand stroke must be recorded as a polyline. Under heavy
+    // parallel test load the commit render can land a tick later — wait for
+    // it instead of failing on timing (the full suite ran this flaky once).
+    await waitFor(() => {
+      expect(svg.querySelectorAll('polyline').length).toBeGreaterThanOrEqual(1);
+    });
     // Points must be finite numbers (no NaN/undefined leaked into the DOM).
+    const polylines = svg.querySelectorAll('polyline');
     const points = polylines[0].getAttribute('points') ?? '';
     for (const pair of points.split(' ')) {
       const [x, y] = pair.split(',').map(Number);

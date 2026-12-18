@@ -1,13 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TraceLetter } from '../../content/handwriting';
-import { TRACE_TOLERANCE, TRACE_VIEWBOX } from '../../content/handwriting';
-import { coverageOfTargets, type Point } from '../../utils/trace';
+import { TRACE_EDGE_GRACE, TRACE_MIN_INK, TRACE_VIEWBOX } from '../../content/handwriting';
+import {
+  evaluateTracing,
+  flattenPath,
+  polygonCentroid,
+  traceStartPoint,
+  type Point,
+  type TraceCheckResult,
+} from '../../utils/trace';
 
 interface TraceCanvasProps {
   letter: TraceLetter;
-  /** Called with coverage 0..1 after each "بررسی". */
-  onCheck: (coverage: number) => void;
+  /** Called after each «بررسی»: accuracy 0..1 plus dot/ink flags. */
+  onCheck: (accuracy: number, details: TraceCheckResult) => void;
 }
+
+/** Radius around a dot center that counts as a successful tap (rings are 6). */
+const DOT_TAP_RADIUS = 5;
 
 function toViewBoxWithRect(
   clientX: number,
@@ -28,14 +38,15 @@ function pointsAttr(pts: Point[]): string {
 }
 
 /**
- * Handwriting tracing surface: dashed guide strokes + start markers for the
- * target letter, freehand capture via Pointer Events, and coverage-based
- * accuracy evaluation. The stroke dataset lives in content/handwriting.ts.
+ * Handwriting tracing surface. The dashed guide is the letter's REAL
+ * Vazirmatn outline (generated dataset), so what the child traces finally
+ * matches the letter shown everywhere in the app. Freehand capture via
+ * Pointer Events; accuracy = share of ink inside the outline.
  *
- * Input reliability (regression-tested):
+ * Input reliability (regression-tested, unchanged since v0.5.0):
  * - The in-progress stroke lives in a ref (`strokeRef`) — the authoritative
  *   point list. React state can be stale between renders, which silently
- *   DROPPED fast taps (the dots of ب ت ث ن پ ی) and lost the final points
+ *   DROPPED fast taps (the dots of ب ت ث ن پ) and lost the final points
  *   of quick strokes.
  * - The canvas rect is measured once per stroke at pointerdown, not on every
  *   move — removes per-move layout reads and stays correct while the event
@@ -44,13 +55,19 @@ function pointsAttr(pts: Point[]): string {
 export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
   const [drawn, setDrawn] = useState<Point[][]>([]);
   const [current, setCurrent] = useState<Point[]>([]);
-  const [targets, setTargets] = useState<Point[][]>([]);
   const drawing = useRef(false);
   /** Authoritative in-progress stroke — never stale, read at pointerup. */
   const strokeRef = useRef<Point[]>([]);
   /** Canvas rect measured once at pointerdown for the whole stroke. */
   const rectRef = useRef<DOMRect | null>(null);
-  const pathRefs = useRef<(SVGPathElement | null)[]>([]);
+
+  // Outline geometry is pure TS now (no browser-only getTotalLength), so the
+  // guide works — and is evaluated — identically on every device and in tests.
+  const outlines = useMemo(
+    () => letter.strokes.map((s) => ({ dot: s.dot === true, pts: flattenPath(s.d) })),
+    [letter],
+  );
+  const startPoint = useMemo(() => traceStartPoint(letter.strokes), [letter]);
 
   useEffect(() => {
     setDrawn([]);
@@ -60,28 +77,6 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
     drawing.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [letter.id]);
-
-  // Sample points along each target path (browser SVG geometry API).
-  useEffect(() => {
-    const sampled: Point[][] = [];
-    for (let i = 0; i < letter.strokes.length; i++) {
-      const el = pathRefs.current[i];
-      if (!el) continue;
-      try {
-        const len = el.getTotalLength();
-        const steps = Math.max(10, Math.ceil(len / 2.5));
-        const pts: Point[] = [];
-        for (let j = 0; j <= steps; j++) {
-          const p = el.getPointAtLength((len * j) / steps);
-          pts.push({ x: p.x, y: p.y });
-        }
-        sampled.push(pts);
-      } catch {
-        // geometry API unavailable — skip evaluation
-      }
-    }
-    setTargets(sampled);
-  }, [letter.id, letter.strokes.length]);
 
   function handlePointerDown(e: React.PointerEvent<SVGSVGElement>) {
     const target = e.currentTarget as SVGSVGElement | null;
@@ -136,22 +131,26 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
 
   function handleCheck() {
     const all = [...drawn, ...(strokeRef.current.length > 0 ? [strokeRef.current] : [])];
-    const flatTargets = targets.flat();
-    const coverage = coverageOfTargets(flatTargets, all, TRACE_TOLERANCE);
-    onCheck(coverage);
+    const details = evaluateTracing(letter.strokes, all, {
+      grace: TRACE_EDGE_GRACE,
+      minInk: TRACE_MIN_INK,
+      dotRadius: DOT_TAP_RADIUS,
+    });
+    onCheck(details.accuracy, details);
   }
 
-  const firstStrokeTargets = targets[0] ?? [];
-  /** Center of each dot target (sampled), for the visible «tap here» rings. */
-  const dotCenters = letter.strokes
-    .map((s, i) => {
-      if (!s.dot) return null;
-      const pts = targets[i];
-      if (!pts || pts.length === 0) return null;
-      const mid = pts[Math.floor(pts.length / 2)];
-      return { x: mid.x, y: mid.y, key: `${letter.id}-dot-${i}` };
-    })
-    .filter((c): c is { x: number; y: number; key: string } => c !== null);
+  /** Centers of the letter dots (ب پ ت ث …) for the visible «tap here» rings. */
+  const dotCenters = useMemo(
+    () =>
+      outlines
+        .map((o, i) =>
+          o.dot && o.pts.length >= 3
+            ? { ...polygonCentroid(o.pts), key: `${letter.id}-dot-${i}` }
+            : null,
+        )
+        .filter((c): c is { x: number; y: number; key: string } => c !== null),
+    [letter.id, outlines],
+  );
 
   return (
     <div>
@@ -172,21 +171,14 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
         role="img"
         aria-label={`نوشتن ${letter.id.startsWith('digit-') ? 'عدد' : 'حرف'} ${letter.name}`}
       >
-        {/* dashed target strokes — dot strokes hide their tiny line, a ring marks them */}
-        <g fill="none" stroke="#cbd5e1" strokeWidth="5" strokeLinecap="round" strokeDasharray="0.1 9">
+        {/* solid light-gray REAL-letter outlines — dot contours hide their line */}
+        <g fill="none" stroke="#cbd5e1" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
           {letter.strokes.map((s, i) => (
-            <path
-              key={`${letter.id}-${i}`}
-              ref={(el) => {
-                pathRefs.current[i] = el;
-              }}
-              d={s.d}
-              style={s.dot ? { stroke: 'transparent' } : undefined}
-            />
+            <path key={`${letter.id}-${i}`} d={s.d} style={s.dot ? { stroke: 'transparent' } : undefined} />
           ))}
         </g>
 
-        {/* visible rings marking the dots to tap (ب پ ت ث چ ژ …) */}
+        {/* visible rings marking the dots to tap (ب پ ت ث چ …) */}
         <g>
           {dotCenters.map((c) => (
             <circle
@@ -202,19 +194,11 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
           ))}
         </g>
 
-        {/* start dot + direction arrow for the first stroke */}
-        {firstStrokeTargets.length > 2 && (
+        {/* green «شروع» marker on the rightmost point of the body outline */}
+        {startPoint && (
           <g>
-            <circle cx={firstStrokeTargets[0].x} cy={firstStrokeTargets[0].y} r="2.2" fill="#16a34a" />
-            <line
-              x1={firstStrokeTargets[0].x}
-              y1={firstStrokeTargets[0].y}
-              x2={firstStrokeTargets[2].x}
-              y2={firstStrokeTargets[2].y}
-              stroke="#16a34a"
-              strokeWidth="1.2"
-            />
-            <circle cx={firstStrokeTargets[2].x} cy={firstStrokeTargets[2].y} r="1.3" fill="#16a34a" />
+            <circle cx={startPoint.x} cy={startPoint.y} r="2.4" fill="#16a34a" />
+            <circle cx={startPoint.x} cy={startPoint.y} r="4.6" fill="none" stroke="#16a34a" strokeWidth="0.8" opacity="0.6" />
           </g>
         )}
 
@@ -256,10 +240,8 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
         </button>
       </div>
       <p className="mt-2 text-xs text-slate-400">
-        از نقطه سبز شروع کن و روی مسیر نقطه‌چین بکش.{' '}
-        {letter.strokes.length > 1
-          ? `این ${letter.id.startsWith('digit-') ? 'عدد' : 'حرف'} ${letter.strokes.length} قسمت دارد.`
-          : ''}
+        از نقطه سبز شروع کن و داخل مسیر بنویس — مدادت نباید از خط بیرون بزند.{' '}
+        {dotCenters.length > 0 ? 'دایره‌های زرد را هم بزن.' : ''}
       </p>
     </div>
   );

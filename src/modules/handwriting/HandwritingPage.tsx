@@ -15,7 +15,7 @@ export function HandwritingPage() {
     <div>
       <h1 className="text-2xl font-black text-slate-800">خط‌نویسی</h1>
       <p className="mt-1 text-slate-500">
-        روی مسیر نقطه‌چین بکش و بنویس — با انگشت یا ماوس. {toPersianDigits(TRACE_LETTERS.length)} حرف و{' '}
+        داخل شکل حرف را با انگشت یا ماوس بنویس — مثل کتابِ کار. {toPersianDigits(TRACE_LETTERS.length)} حرف و{' '}
         {toPersianDigits(TRACE_DIGITS.length)} عدد آماده است.
       </p>
 
@@ -64,8 +64,8 @@ export function HandwritingPage() {
 
       <Card className="mt-5 bg-primary-soft">
         <p className="text-sm font-bold text-primary">
-          مسیر نقطه‌چین، نقطه شروع سبز و فلش جهت را دنبال کن. نقطه‌های حرف (دایره‌های زرد) را هم بزن. بعد از هر
-          نوشتن «بررسی» را بزن.
+          مسیر خاکستری دقیقاً شکل خودِ حرف است — از نقطه سبز شروع کن و داخل مسیر بنویس. دایره‌های زرد را هم بزن.
+          بعد از هر نوشتن «بررسی» را بزن تا دقتت را ببینی.
         </p>
       </Card>
     </div>

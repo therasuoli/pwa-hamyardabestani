@@ -23,6 +23,7 @@ export function TracePage() {
   const { student, loading } = useActiveStudent();
 
   const [coverage, setCoverage] = useState<number | null>(null);
+  const [details, setDetails] = useState<{ dotsOk: boolean; inkEnough: boolean } | null>(null);
   const [passed, setPassed] = useState(false);
   const [tries, setTries] = useState(0);
   const [saved, setSaved] = useState(false);
@@ -38,6 +39,7 @@ export function TracePage() {
   // Moving to another letter (via "حرف بعدی") must start a fresh attempt.
   useEffect(() => {
     setCoverage(null);
+    setDetails(null);
     setPassed(false);
     setSaved(false);
     setTries(0);
@@ -62,11 +64,12 @@ export function TracePage() {
   const ordered = [...TRACE_LETTERS, ...TRACE_DIGITS];
   const nextLetterId = ordered[(ordered.findIndex((l) => l.id === letter.id) + 1) % ordered.length]?.id;
 
-  async function handleCheck(cov: number) {
-    setCoverage(cov);
-    const isPass = cov >= TRACE_PASS_COVERAGE;
+  async function handleCheck(accuracy: number, details: { dotsOk: boolean; inkEnough: boolean }) {
+    setCoverage(accuracy);
+    setDetails(details);
+    const isPass = accuracy >= TRACE_PASS_COVERAGE && details.dotsOk && details.inkEnough;
     setPassed(isPass);
-    if (cov <= 0.02) {
+    if (accuracy <= 0.02) {
       // Nothing meaningful traced yet — nudge instead of discouraging.
       sfxTap();
     } else if (isPass) {
@@ -92,6 +95,7 @@ export function TracePage() {
 
   function handleRetry() {
     setCoverage(null);
+    setDetails(null);
     setPassed(false);
     setSaved(false);
     setTries((t) => t + 1);
@@ -127,12 +131,16 @@ export function TracePage() {
             {passed
               ? 'عالی بود! درست نوشتی'
               : coverage <= 0.02
-                ? 'اول روی مسیر نقطه‌چین بکش، بعد «بررسی» را بزن'
-                : 'نزدیک بود، دوباره تلاش کن'}
+                ? 'اول داخل مسیر بنویس، بعد «بررسی» را بزن'
+                : !(details?.dotsOk ?? true)
+                  ? 'دایره‌های زرد (نقطه‌های حرف) را هم بزن'
+                  : !(details?.inkEnough ?? true)
+                    ? 'کمی بیشتر بنویس — کل مسیر را پر کن'
+                    : 'نزدیک بود، دوباره تلاش کن'}
           </p>
           {coverage > 0.02 && (
             <p className="mt-1 text-sm text-slate-500">
-              نزدیکی به مسیر: {toPersianDigits(Math.round(coverage * 100))}٪ (حداقل{' '}
+              دقت داخل مسیر: {toPersianDigits(Math.round(coverage * 100))}٪ (حداقل{' '}
               {toPersianDigits(TRACE_PASS_COVERAGE * 100)}٪)
             </p>
           )}

@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { dictationAudioId, dictationWordsForGrade } from '../../content/dictation';
+import { dictationWordsForGrade } from '../../content/dictation';
 import {
   cancelSpeech,
-  playId,
   playPraise,
   playTryAgain,
   sfxCorrect,
   sfxTap,
   sfxWrong,
 } from '../../services/audio';
+import { loadAiDictation, playDictationWord } from '../../services/ai-content';
 import { addStars, checkAchievements, recordAttempt } from '../../services/db';
 import { starsForQuizSummary } from '../../core/scoring';
 import { mulberry32, shuffle } from '../../utils/random';
@@ -41,12 +41,17 @@ export function DictationQuizPage() {
 
   const gradeParam = Number(params.get('grade')) as Grade;
   const grade: Grade = GRADES.includes(gradeParam) ? gradeParam : (student?.grade ?? 1);
+  // «ai=1» → the fresh word list the tutor generated this session (strictly
+  // re-validated). Without it, the original bundled words are used — the
+  // classic offline quiz is byte-for-byte unchanged.
+  const aiParam = params.get('ai') === '1';
+  const aiWords = useMemo(() => (aiParam ? loadAiDictation(grade) : null), [aiParam, grade]);
 
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1_000_000_000));
   const words = useMemo(() => {
     const rng = mulberry32(seed);
-    return shuffle(rng, dictationWordsForGrade(grade));
-  }, [seed, grade]);
+    return shuffle(rng, aiWords ?? dictationWordsForGrade(grade));
+  }, [seed, grade, aiWords]);
 
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<Tile[]>([]);
@@ -61,8 +66,9 @@ export function DictationQuizPage() {
   const word = words[index];
 
   // Speak the dictation word on every new question; stop when leaving.
+  // Bundled words play their MP3; AI words are spoken on the fly (TTS chain).
   useEffect(() => {
-    if (word) void playId(dictationAudioId(word));
+    if (word) void playDictationWord(word);
     return () => cancelSpeech();
   }, [word]);
 
@@ -214,7 +220,9 @@ export function DictationQuizPage() {
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
-        <h1 className="text-lg font-black text-slate-800">آزمون املا — پایه {toPersianDigits(grade)}</h1>
+        <h1 className="text-lg font-black text-slate-800">
+          {aiWords ? 'آزمون املا با استاد هوشمند' : 'آزمون املا'} — پایه {toPersianDigits(grade)}
+        </h1>
         <span className="text-sm font-bold text-slate-500">
           {toPersianDigits(index + 1)} از {toPersianDigits(words.length)}
         </span>
@@ -224,7 +232,7 @@ export function DictationQuizPage() {
       <Card className="relative mt-4">
         <button
           type="button"
-          onClick={() => void playId(dictationAudioId(word))}
+          onClick={() => void playDictationWord(word)}
           aria-label="پخش دوباره کلمه"
           title="پخش دوباره کلمه"
           className="absolute left-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-primary-soft text-primary shadow-sm transition hover:bg-indigo-100 active:scale-90"
