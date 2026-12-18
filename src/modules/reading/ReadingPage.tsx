@@ -2,7 +2,8 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { SpeakerIcon } from '../../components/QuizRunner';
 import { Link } from 'react-router-dom';
-import { READING_WORDS } from '../../content/reading-words';
+import { READING_AUDIO_COUNT, READING_WORDS } from '../../content/reading-words';
+import { toPersianDigits } from '../../utils/persian';
 import { playSequence, sfxTap } from '../../services/audio';
 
 const TILE_COLORS = [
@@ -16,7 +17,10 @@ export function ReadingPage() {
   return (
     <div>
       <h1 className="text-2xl font-black text-slate-800">خواندن</h1>
-      <p className="mt-1 text-slate-500">حرف گم‌شده کلمه‌ها را پیدا کن و کلمه‌ها را کامل بخوان.</p>
+      <p className="mt-1 text-slate-500">
+        حرف گم‌شده کلمه‌ها را پیدا کن و کلمه‌ها را کامل بخوان — {toPersianDigits(READING_WORDS.length)} کلمه در این
+        تمرین است.
+      </p>
 
       <Card className="mt-4">
         <p className="font-black text-slate-800">تمرین «حرف گم‌شده»</p>
@@ -44,9 +48,15 @@ export function ReadingPage() {
             }`}
           >
             <span className="text-2xl font-black">{entry.word}</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/80 text-slate-600">
-              <SpeakerIcon className="h-4 w-4" />
-            </span>
+            {i < READING_AUDIO_COUNT ? (
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/80 text-slate-600">
+                <SpeakerIcon className="h-4 w-4" />
+              </span>
+            ) : (
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/40 text-slate-400" aria-hidden="true">
+                <span className="text-sm font-black">{toPersianDigits(i + 1)}</span>
+              </span>
+            )}
           </button>
         ))}
       </div>

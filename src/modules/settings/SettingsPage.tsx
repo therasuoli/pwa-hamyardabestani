@@ -6,7 +6,7 @@ import { StarBadge } from '../../components/ui/StarBadge';
 import { toPersianDigits } from '../../utils/persian';
 import { playId, sfxTap, useAudioSettings } from '../../services/audio';
 
-const APP_VERSION = '0.4.1';
+const APP_VERSION = '0.5.0';
 
 function Toggle({
   label,
@@ -152,12 +152,9 @@ export function SettingsPage() {
         <ul className="mt-2 space-y-1 text-sm text-slate-600">
           <li>نسخه: {toPersianDigits(APP_VERSION)}</li>
           <li>مجوز: MIT (متن‌باز و رایگان)</li>
-          <li>فونت: وزیرمتن (مجوز آزاد SIL OFL)</li>
-          <li>صدا: گفتار عصبی فارسی (بسته‌ی آفلاین داخل برنامه)</li>
-          <li>داده‌ها: ذخیره محلی در مرورگر (IndexedDB)</li>
         </ul>
-        <p className="mt-3 text-xs text-slate-400">
-          این برنامه به یاد «عبدالعزیز رسولی» تقدیم شده است — ایده اولیه از اپ اندروید همیار دبستانی.
+        <p className="mt-3 text-sm font-bold leading-6 text-slate-600">
+          مکمل کمک آموزشی در منزل پایه اول تا ششم دبستان .
         </p>
       </Card>
     </div>

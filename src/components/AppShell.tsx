@@ -70,9 +70,11 @@ export function AppShell() {
         <Outlet />
 
         <footer className="mt-8 border-t border-slate-100 pt-4 text-center">
-          <p className="text-xs font-bold text-slate-500">توسعه‌دهنده: هادی رسولی</p>
+          <p className="text-xs font-bold text-slate-500">مکمل کمک آموزشی در منزل پایه اول تا ششم دبستان .</p>
+          <p className="mt-1 text-xs font-bold text-slate-500">توسعه دهنده هادی رسولی</p>
           <p className="mt-1 text-[11px] leading-5 text-slate-400">
-            هشدار: این وب‌اپلیکیشن، کمک آموزشی جهت کمک به مربیان و والدین می‌باشد و جایگزین تحصیل حضوری در مدارس نیست.
+            هشدار : این وب اپلیکیشن،کمک آموزشی جهت کمک به مربیان و والدین می‌باشد . جایگزین تحصیل حضوری در مدارس
+            نیست .
           </p>
         </footer>
       </main>

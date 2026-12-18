@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { numberAudioIds } from '../utils/number-audio';
 import { PERSIAN_ALPHABET } from '../content/alphabet';
-import { READING_WORDS } from '../content/reading-words';
+import { READING_AUDIO_COUNT } from '../content/reading-words';
 import { COLORS, SHAPES } from '../content/colors-shapes';
 import { DICTATION_WORDS } from '../content/dictation';
 
@@ -155,7 +155,9 @@ export function allAudioIds(): AudioId[] {
   );
   for (let n = 0; n <= 100; n++) ids.push(`num-${n}`);
   for (const n of [200, 300, 400, 500, 600, 700, 800, 900, 1000]) ids.push(`num-${n}`);
-  for (let i = 0; i < READING_WORDS.length; i++) ids.push(`read-${i}`);
+  // Only the words with bundled audio (read-0 … read-15) are pre-warmed;
+  // words appended in v0.5.0+ are silent by design.
+  for (let i = 0; i < READING_AUDIO_COUNT; i++) ids.push(`read-${i}`);
   for (const l of PERSIAN_ALPHABET) {
     ids.push(`letter-${l.id}`, `word-${l.id}`, `prompt-find-letter-${l.id}`, `prompt-first-letter-${l.id}`);
   }

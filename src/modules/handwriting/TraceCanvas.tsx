@@ -142,6 +142,16 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
   }
 
   const firstStrokeTargets = targets[0] ?? [];
+  /** Center of each dot target (sampled), for the visible «tap here» rings. */
+  const dotCenters = letter.strokes
+    .map((s, i) => {
+      if (!s.dot) return null;
+      const pts = targets[i];
+      if (!pts || pts.length === 0) return null;
+      const mid = pts[Math.floor(pts.length / 2)];
+      return { x: mid.x, y: mid.y, key: `${letter.id}-dot-${i}` };
+    })
+    .filter((c): c is { x: number; y: number; key: string } => c !== null);
 
   return (
     <div>
@@ -160,9 +170,9 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
         onPointerUp={finishStroke}
         onPointerCancel={finishStroke}
         role="img"
-        aria-label={`نوشتن حرف ${letter.name}`}
+        aria-label={`نوشتن ${letter.id.startsWith('digit-') ? 'عدد' : 'حرف'} ${letter.name}`}
       >
-        {/* dashed target strokes */}
+        {/* dashed target strokes — dot strokes hide their tiny line, a ring marks them */}
         <g fill="none" stroke="#cbd5e1" strokeWidth="5" strokeLinecap="round" strokeDasharray="0.1 9">
           {letter.strokes.map((s, i) => (
             <path
@@ -171,6 +181,23 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
                 pathRefs.current[i] = el;
               }}
               d={s.d}
+              style={s.dot ? { stroke: 'transparent' } : undefined}
+            />
+          ))}
+        </g>
+
+        {/* visible rings marking the dots to tap (ب پ ت ث چ ژ …) */}
+        <g>
+          {dotCenters.map((c) => (
+            <circle
+              key={c.key}
+              cx={c.x}
+              cy={c.y}
+              r="6"
+              fill="none"
+              stroke="#f59e0b"
+              strokeWidth="1.6"
+              strokeDasharray="2.5 2.5"
             />
           ))}
         </g>
@@ -222,13 +249,17 @@ export function TraceCanvas({ letter, onCheck }: TraceCanvasProps) {
         <button
           type="button"
           onClick={handleCheck}
-          className="rounded-xl bg-success px-6 py-2 font-black text-white shadow active:scale-95"
+          disabled={drawn.length === 0}
+          className="rounded-xl bg-success px-6 py-2 font-black text-white shadow transition active:scale-95 disabled:opacity-40"
         >
           بررسی
         </button>
       </div>
       <p className="mt-2 text-xs text-slate-400">
-        از نقطه سبز شروع کن و روی مسیر نقطه‌چین بکش. {letter.strokes.length > 1 ? `این حرف ${letter.strokes.length} قسمت دارد.` : ''}
+        از نقطه سبز شروع کن و روی مسیر نقطه‌چین بکش.{' '}
+        {letter.strokes.length > 1
+          ? `این ${letter.id.startsWith('digit-') ? 'عدد' : 'حرف'} ${letter.strokes.length} قسمت دارد.`
+          : ''}
       </p>
     </div>
   );

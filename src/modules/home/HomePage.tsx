@@ -12,7 +12,7 @@ const MODULES = [
   { to: '/math', icon: '🔢', title: 'ریاضی', subtitle: 'از شمارش تا تقسیم — پایه ۱ تا ۶', color: 'bg-emerald-50', chip: 'bg-emerald-100' },
   { to: '/dictation', icon: '📝', title: 'املا', subtitle: 'گوش کن و کلمه را بساز', color: 'bg-teal-50', chip: 'bg-teal-100' },
   { to: '/colors', icon: '🎨', title: 'رنگ‌ها و شکل‌ها', subtitle: '۱۰ رنگ و ۸ شکل با صدا', color: 'bg-pink-50', chip: 'bg-pink-100' },
-  { to: '/handwriting', icon: '✍️', title: 'خط‌نویسی', subtitle: 'حرف‌ها را با انگشت بنویس', color: 'bg-rose-50', chip: 'bg-rose-100' },
+  { to: '/handwriting', icon: '✍️', title: 'خط‌نویسی', subtitle: 'حرف‌ها و اعداد را با انگشت بنویس', color: 'bg-rose-50', chip: 'bg-rose-100' },
   { to: '/reading', icon: '📖', title: 'خواندن', subtitle: 'حرف گم‌شده کلمه‌ها را پیدا کن', color: 'bg-amber-50', chip: 'bg-amber-100' },
   { to: '/games', icon: '🎮', title: 'بازی‌ها', subtitle: 'حافظه، شمارش و گوش دادن', color: 'bg-sky-50', chip: 'bg-sky-100' },
 ];

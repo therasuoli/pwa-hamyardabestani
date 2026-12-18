@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { TRACE_LETTERS, TRACE_PASS_COVERAGE, findTraceLetter } from '../../content/handwriting';
+import {
+  TRACE_DIGITS,
+  TRACE_LETTERS,
+  TRACE_PASS_COVERAGE,
+  findTraceLetter,
+  traceAudioId,
+} from '../../content/handwriting';
 import { recordAttempt } from '../../services/db';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
-import { cancelSpeech, playId, sfxCorrect, sfxTap, sfxWrong, speakLetter } from '../../services/audio';
+import { cancelSpeech, playId, sfxCorrect, sfxTap, sfxWrong } from '../../services/audio';
 import { TraceCanvas } from './TraceCanvas';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -21,12 +27,13 @@ export function TracePage() {
   const [tries, setTries] = useState(0);
   const [saved, setSaved] = useState(false);
 
-  // Greet the child with the letter name when the page opens.
+  // Greet the child with the letter/digit name when the page opens.
   const letterId = letter?.id;
+  const audioId = letter ? traceAudioId(letter) : undefined;
   useEffect(() => {
-    if (letterId) void speakLetter(letterId);
+    if (audioId) void playId(audioId);
     return () => cancelSpeech();
-  }, [letterId]);
+  }, [audioId]);
 
   // Moving to another letter (via "حرف بعدی") must start a fresh attempt.
   useEffect(() => {
@@ -51,15 +58,18 @@ export function TracePage() {
     );
   }
 
-  // Next letter in the fixed practice order (wraps around at the end).
-  const nextLetterId =
-    TRACE_LETTERS[(TRACE_LETTERS.findIndex((l) => l.id === letter.id) + 1) % TRACE_LETTERS.length]?.id;
+  // Next entry in the fixed practice order (letters, then digits; wraps around).
+  const ordered = [...TRACE_LETTERS, ...TRACE_DIGITS];
+  const nextLetterId = ordered[(ordered.findIndex((l) => l.id === letter.id) + 1) % ordered.length]?.id;
 
   async function handleCheck(cov: number) {
     setCoverage(cov);
     const isPass = cov >= TRACE_PASS_COVERAGE;
     setPassed(isPass);
-    if (isPass) {
+    if (cov <= 0.02) {
+      // Nothing meaningful traced yet — nudge instead of discouraging.
+      sfxTap();
+    } else if (isPass) {
       sfxCorrect();
       void playId('fx-praise-2');
     } else {
@@ -90,14 +100,16 @@ export function TracePage() {
   return (
     <div>
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-black text-slate-800">حرف {letter.name}</h1>
+        <h1 className="text-2xl font-black text-slate-800">
+          {letter.id.startsWith('digit-') ? 'عدد' : 'حرف'} {letter.name}
+        </h1>
         <button
           type="button"
           onClick={() => {
             sfxTap();
-            void speakLetter(letter.id);
+            void playId(traceAudioId(letter));
           }}
-          aria-label={`شنیدن نام حرف ${letter.name}`}
+          aria-label={`شنیدن نام ${letter.name}`}
           className="flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft text-primary transition hover:bg-indigo-100 active:scale-90"
         >
           <SpeakerIcon className="h-6 w-6" />
@@ -112,11 +124,18 @@ export function TracePage() {
       {coverage !== null && (
         <Card className={`mt-4 text-center animate-pop ${passed ? 'bg-green-50' : 'bg-amber-50'}`}>
           <p className={`text-lg font-black ${passed ? 'text-success' : 'text-accent'}`}>
-            {passed ? 'عالی بود! حرف را درست نوشتی' : 'نزدیک بود، دوباره تلاش کن'}
+            {passed
+              ? 'عالی بود! درست نوشتی'
+              : coverage <= 0.02
+                ? 'اول روی مسیر نقطه‌چین بکش، بعد «بررسی» را بزن'
+                : 'نزدیک بود، دوباره تلاش کن'}
           </p>
-          <p className="mt-1 text-sm text-slate-500">
-            نزدیکی به مسیر: {toPersianDigits(Math.round(coverage * 100))}٪ (حداقل {toPersianDigits(TRACE_PASS_COVERAGE * 100)}٪)
-          </p>
+          {coverage > 0.02 && (
+            <p className="mt-1 text-sm text-slate-500">
+              نزدیکی به مسیر: {toPersianDigits(Math.round(coverage * 100))}٪ (حداقل{' '}
+              {toPersianDigits(TRACE_PASS_COVERAGE * 100)}٪)
+            </p>
+          )}
           <div className="mt-3 flex justify-center gap-2">
             <Button variant="success" onClick={handleRetry}>
               دوباره بنویس

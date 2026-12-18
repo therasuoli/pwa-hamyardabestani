@@ -1,18 +1,56 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { TRACE_LETTERS } from '../../content/handwriting';
+import { TRACE_DIGITS, TRACE_LETTERS } from '../../content/handwriting';
 import { Card } from '../../components/ui/Card';
 import { toPersianDigits } from '../../utils/persian';
+import { sfxTap } from '../../services/audio';
+
+type Studio = 'letters' | 'digits';
 
 export function HandwritingPage() {
+  const [studio, setStudio] = useState<Studio>('letters');
+  const entries = studio === 'letters' ? TRACE_LETTERS : TRACE_DIGITS;
+
   return (
     <div>
       <h1 className="text-2xl font-black text-slate-800">خط‌نویسی</h1>
       <p className="mt-1 text-slate-500">
-        روی حرف بکش و بنویس — با انگشت یا ماوس. فعلاً {toPersianDigits(TRACE_LETTERS.length)} حرف آماده است.
+        روی مسیر نقطه‌چین بکش و بنویس — با انگشت یا ماوس. {toPersianDigits(TRACE_LETTERS.length)} حرف و{' '}
+        {toPersianDigits(TRACE_DIGITS.length)} عدد آماده است.
       </p>
 
+      {/* Studio switch */}
+      <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
+        <button
+          type="button"
+          onClick={() => {
+            if (studio !== 'letters') sfxTap();
+            setStudio('letters');
+          }}
+          aria-pressed={studio === 'letters'}
+          className={`rounded-xl px-4 py-2 text-sm font-black transition ${
+            studio === 'letters' ? 'bg-white text-primary shadow-sm' : 'text-slate-500'
+          }`}
+        >
+          ✍️ حروف الفبا
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (studio !== 'digits') sfxTap();
+            setStudio('digits');
+          }}
+          aria-pressed={studio === 'digits'}
+          className={`rounded-xl px-4 py-2 text-sm font-black transition ${
+            studio === 'digits' ? 'bg-white text-primary shadow-sm' : 'text-slate-500'
+          }`}
+        >
+          🔢 اعداد
+        </button>
+      </div>
+
       <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4">
-        {TRACE_LETTERS.map((letter) => (
+        {entries.map((letter) => (
           <Link
             key={letter.id}
             to={`/handwriting/${letter.id}`}
@@ -26,7 +64,8 @@ export function HandwritingPage() {
 
       <Card className="mt-5 bg-primary-soft">
         <p className="text-sm font-bold text-primary">
-          مسیر نقطه‌چین، نقطه شروع سبز و فلش جهت را دنبال کن. بعد از هر نوشتن «بررسی» را بزن.
+          مسیر نقطه‌چین، نقطه شروع سبز و فلش جهت را دنبال کن. نقطه‌های حرف (دایره‌های زرد) را هم بزن. بعد از هر
+          نوشتن «بررسی» را بزن.
         </p>
       </Card>
     </div>

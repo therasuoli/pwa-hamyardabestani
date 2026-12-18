@@ -258,11 +258,16 @@ describe('audio asset coverage', () => {
     }
   });
 
-  it('every reading word has audio', async () => {
-    const { READING_WORDS } = await import('../content/reading-words');
-    for (let i = 0; i < READING_WORDS.length; i++) {
+  it('the first READING_AUDIO_COUNT reading words have audio (the rest are silent by design)', async () => {
+    const { READING_WORDS, READING_AUDIO_COUNT } = await import('../content/reading-words');
+    // v0.5.0 policy: bundled audio covers the first 16 words (read-0 … read-15).
+    // Words appended later are shown numbered, without a speaker button, so the
+    // UI must never try to play audio that does not exist.
+    expect(READING_AUDIO_COUNT).toBeLessThanOrEqual(READING_WORDS.length);
+    for (let i = 0; i < READING_AUDIO_COUNT; i++) {
       expect(exists(`read-${i}`), `missing read audio index ${i}`).toBe(true);
     }
+    expect(exists(`read-${READING_AUDIO_COUNT}`)).toBe(false); // first silent word
   });
 
   it('numbers 0..100, hundreds and 1000 have audio', () => {
