@@ -14,6 +14,42 @@ licenses permit redistribution. This file is generated from the dependency list 
 | zustand | MIT | https://github.com/pmndrs/zustand |
 | zod | MIT | https://zod.dev |
 | vazirmatn (font family, WOFF2) | SIL Open Font License 1.1 | https://github.com/rastikerdar/vazirmatn |
+| onnxruntime-web | MIT | https://github.com/microsoft/onnxruntime |
+
+## Free & open-source AI stack (v1.3.0)
+
+Since v1.3.0 the app's AI features run entirely on free, open-source
+components — there is no paid provider and no account requirement anywhere
+in the codebase (the previous Puter.js integration was fully removed).
+
+- **Piper voice engine** (`src/services/piper.ts`): the browser engine of
+  [Piper](https://github.com/rhasspy/piper) (MIT). The WASM phonemizer glue,
+  `piper_phonemize.wasm` and `piper_phonemize.data` (espeak-ng data) are
+  fetched at runtime from [DavidCks/piper-wasm](https://github.com/DavidCks/piper-wasm)
+  (MIT) and cached; `onnxruntime-web` (MIT, npm dependency) runs the voice
+  model locally. Nothing is bundled from these projects — they are loaded
+  from CDNs only when the parent opts in, and attributed here.
+- **Mana-Persian-Piper voice** (MIT, ~۶۳MB, downloaded once into the Cache
+  API): https://huggingface.co/MahtaFetrat/Mana-Persian-Piper — a Piper
+  checkpoint fine-tuned on the Mana-TTS Persian dataset by Mahta Fetrat.
+- **Pollinations** (https://pollinations.ai — open-source AI platform):
+  serves the tutor chat via the free anonymous `openai-fast` model
+  (https://github.com/pollinations/pollinations). No key is required; an
+  optional free key from https://enter.pollinations.ai (stored on-device
+  only) lifts the anonymous rate limit. Only typed question text is sent.
+
+### Investigated and intentionally NOT used
+
+- **NVIDIA NIM / Nemotron open models** (build.nvidia.com): genuinely free
+  (40 RPM, no token billing) and open-weight, but the API sends no CORS
+  headers, so a static GitHub Pages app cannot call it from the browser
+  (verified by test). Documented as the reason it is not wired in; a
+  future option behind a tiny proxy.
+- **Microsoft Edge TTS neural voices** (fa-IR-Dilara/Farid): free but
+  unofficial; the WebSocket endpoint now rejects connections (HTTP 403,
+  verified by test), so it is not a dependable dependency. The bundled
+  MP3 assets in `public/audio/` were generated with it at development
+  time (see below) and remain unaffected.
 
 ### Vazirmatn font
 
