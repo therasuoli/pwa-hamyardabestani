@@ -57,11 +57,11 @@ export function AppShell() {
   }, [moreOpen]);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-lg flex-col bg-surface">
+    <div className="mx-auto flex min-h-screen max-w-lg flex-col bg-surface md:max-w-2xl lg:max-w-4xl">
       <AudioHintToast />
 
       <header className="sticky top-0 z-10 bg-gradient-to-l from-violet-600 via-primary to-indigo-500 shadow-toy">
-        <div className="flex items-center gap-2 px-3 py-2.5">
+        <div className="flex items-center gap-2 px-3 py-2.5 md:px-6">
           {isHome ? (
             <Link to="/" className="flex items-center gap-2">
               <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 text-xl font-black text-white backdrop-blur">
@@ -105,7 +105,7 @@ export function AppShell() {
         </div>
       </header>
 
-      <main className="flex-1 px-4 pb-28 pt-4">
+      <main className="flex-1 px-4 pb-28 pt-4 md:px-8">
         <Outlet />
 
         <footer className="mt-8 border-t border-slate-100 pt-4 text-center">
@@ -127,7 +127,7 @@ export function AppShell() {
             onClick={() => setMoreOpen(false)}
             className="absolute inset-0 w-full bg-slate-900/40 backdrop-blur-[2px]"
           />
-          <div className="pb-safe absolute inset-x-0 bottom-0 mx-auto max-w-lg rounded-t-3xl border-t border-slate-100 bg-white p-4 shadow-toy">
+          <div className="pb-safe absolute inset-x-0 bottom-0 mx-auto max-w-lg rounded-t-3xl border-t border-slate-100 bg-white p-4 shadow-toy md:max-w-2xl lg:max-w-4xl">
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200" aria-hidden="true" />
             <p className="px-1 font-black text-slate-800">بیشتر</p>
             <div className="mt-2 space-y-1.5">
@@ -156,7 +156,7 @@ export function AppShell() {
         </div>
       )}
 
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-10 mx-auto max-w-lg border-t border-slate-100 bg-white/95 backdrop-blur">
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-10 mx-auto max-w-lg border-t border-slate-100 bg-white/95 backdrop-blur md:max-w-2xl lg:max-w-4xl">
         <ul className="grid grid-cols-5">
           {TABS.map((tab) => (
             <li key={tab.to} className="flex">
