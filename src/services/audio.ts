@@ -14,11 +14,12 @@ export { numberAudioIds };
  * Voice content (letter names, words, numbers, prompts, praise) plays from
  * bundled MP3 files in `public/audio/` (generated with a neural Persian
  * voice, see scripts/generate-audio.py), so speech works fully offline on
- * every device. Since v0.9.0 this engine is the OFFLINE FALLBACK layer of
- * the unified AI speaking pipeline in services/speech.ts — online, every
- * section speaks with the natural AI voice and keeps these clips as the
- * no-network fallback. Short game effects (correct/wrong/tap chimes) are
- * synthesized on the fly with the Web Audio API, no assets needed.
+ * every device. Since v1.3.0 this engine is the OFFLINE FALLBACK layer of
+ * the unified speaking pipeline in services/speech.ts — the default voice
+ * is the free device Persian voice, with the open-source Piper voice as an
+ * opt-in upgrade and these clips as the no-network fallback. Short game
+ * effects (correct/wrong/tap chimes) are synthesized on the fly with the
+ * Web Audio API, no assets needed.
  *
  * Everything degrades silently (resolves, never throws) when audio is not
  * available (e.g. tests, very old browsers) so gameplay never breaks.
@@ -37,19 +38,20 @@ interface AudioSettings {
   voiceEnabled: boolean;
   /** 0..1 */
   volume: number;
-  /** Playback speed of the AI voice (0.85..1.4; 1.15 = faster, fluent). */
+  /** Playback speed of the voice (0.85..1.4; 1.15 = faster, fluent). */
   speechRate: number;
   /**
-   * Use the natural Puter/OpenAI voice instead of the FREE device Persian
-   * voice. OFF by default: the OpenAI voice spends Puter credit on every
-   * new phrase (the «low balance» problem); the device voice costs nothing.
+   * Use the open-source Piper voice (Mana, MIT) instead of the FREE device
+   * Persian voice. OFF by default: Piper needs a one-time ~۶۳MB voice
+   * download (then works fully offline, free and unlimited). The device
+   * voice costs nothing and needs no download.
    */
-  aiVoiceEnabled: boolean;
+  piperEnabled: boolean;
   setSfxEnabled: (v: boolean) => void;
   setVoiceEnabled: (v: boolean) => void;
   setVolume: (v: number) => void;
   setSpeechRate: (v: number) => void;
-  setAiVoiceEnabled: (v: boolean) => void;
+  setPiperEnabled: (v: boolean) => void;
 }
 
 const STORAGE_KEY = 'hamyar.audio';
@@ -59,7 +61,7 @@ interface PersistedAudio {
   voiceEnabled: boolean;
   volume: number;
   speechRate: number;
-  aiVoiceEnabled: boolean;
+  piperEnabled: boolean;
 }
 
 function clampRate(v: number): number {
@@ -76,13 +78,13 @@ function loadPersisted(): PersistedAudio {
         voiceEnabled: p.voiceEnabled ?? true,
         volume: typeof p.volume === 'number' ? Math.min(1, Math.max(0, p.volume)) : 0.9,
         speechRate: typeof p.speechRate === 'number' ? clampRate(p.speechRate) : 1.15,
-        aiVoiceEnabled: p.aiVoiceEnabled ?? false,
+        piperEnabled: p.piperEnabled ?? false,
       };
     }
   } catch {
     // corrupted storage — fall back to defaults
   }
-  return { sfxEnabled: true, voiceEnabled: true, volume: 0.9, speechRate: 1.15, aiVoiceEnabled: false };
+  return { sfxEnabled: true, voiceEnabled: true, volume: 0.9, speechRate: 1.15, piperEnabled: false };
 }
 
 function persist(s: AudioSettings): void {
@@ -92,7 +94,7 @@ function persist(s: AudioSettings): void {
       voiceEnabled: s.voiceEnabled,
       volume: s.volume,
       speechRate: s.speechRate,
-      aiVoiceEnabled: s.aiVoiceEnabled,
+      piperEnabled: s.piperEnabled,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
@@ -118,8 +120,8 @@ export const useAudioSettings = create<AudioSettings>((set, get) => ({
     set({ speechRate: clampRate(v) });
     persist(get());
   },
-  setAiVoiceEnabled: (v) => {
-    set({ aiVoiceEnabled: v });
+  setPiperEnabled: (v) => {
+    set({ piperEnabled: v });
     persist(get());
   },
 }));

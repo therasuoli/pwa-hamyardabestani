@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { chatWithTutor, isAiQuotaBlocked, isOnline, resetAiQuotaBlock, type PuterChatMessage } from '../../services/puter';
+import { chatWithTutor, isAiQuotaBlocked, lastAiFailureKind, isOnline, resetAiQuotaBlock, secondsUntilNextFreeCall, type AiChatMessage } from '../../services/ai';
 import { cancelPersianSpeech, speakPersian } from '../../services/speech';
 import { sfxTap } from '../../services/audio';
 import { Card } from '../../components/ui/Card';
@@ -25,11 +25,12 @@ const MAX_HISTORY = 12;
 const MAX_INPUT = 200;
 
 /**
- * «دانشیار هوشمند» — a kid-safe Persian AI tutor powered by Puter.
+ * «دانشیار هوشمند» — a kid-safe Persian AI tutor, 100% free and open.
  *
- * The rest of the app is fully offline; this page is the one place that
- * uses the network, and it says so clearly. Nothing about the child
- * (profile, name, progress) is ever sent — only the typed questions.
+ * Powered by the open-source Pollinations API (no key, no account, no
+ * balance). The rest of the app is fully offline; this page is the one
+ * place that uses the network, and it says so clearly. Nothing about the
+ * child (profile, name, progress) is ever sent — only the typed questions.
  */
 export function AssistantPage() {
   const [history, setHistory] = useState<ChatEntry[]>([]);
@@ -82,7 +83,7 @@ export function AssistantPage() {
     ].slice(-MAX_HISTORY);
     setHistory(next);
     setThinking(true);
-    const reply = await chatWithTutor(next.map((m): PuterChatMessage => ({ role: m.role, content: m.content })));
+    const reply = await chatWithTutor(next.map((m): AiChatMessage => ({ role: m.role, content: m.content })));
     setThinking(false);
     if (reply) {
       const withReply = [...next, { role: 'assistant' as const, content: reply }].slice(-MAX_HISTORY);
@@ -168,8 +169,10 @@ export function AssistantPage() {
           <Card className="bg-amber-50 text-center">
             <p className="text-sm font-bold leading-6 text-accent">
               {isAiQuotaBlocked()
-                ? 'اعتبار هوش مصنوعی Puter فعلاً تمام شده است. بقیه‌ی بخش‌های برنامه بدون اینترنت هم کامل کار می‌کنند؛ بعداً دوباره امتحان کن.'
-                : 'ارتباط با دانشیار برقرار نشد. اینترنت را بررسی کن و دوباره امتحان کن.'}
+                ? 'کلید سرویس پذیرفته نشد. از تنظیمات، کلید رایگان را بررسی کن — یا بدون کلید، هر ۴۵ ثانیه یک پاسخ می‌گیری.'
+                : lastAiFailureKind() === 'rate'
+                  ? `سرویس رایگان الان استراحت می‌کند (هر ۴۵ ثانیه یک پاسخ). ${secondsUntilNextFreeCall()} ثانیه دیگر دوباره امتحان کن؛ یا در تنظیمات یک کلید رایگان بگذار تا نامحدود شود.`
+                  : 'ارتباط با دانشیار برقرار نشد. اینترنت را بررسی کن و دوباره امتحان کن.'}
             </p>
             <Button
               variant="secondary"

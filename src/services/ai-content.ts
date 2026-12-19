@@ -1,15 +1,17 @@
 /**
- * AI-generated practice content (Puter) — «تمرین تازه».
+ * AI-generated practice content — «تمرین تازه».
  *
  * The AI only ever produces new practice words; the app's bundled content
  * and the whole quiz engine stay untouched, so offline behavior is intact.
  * Everything the model returns is parsed and strictly validated (zod):
  * broken, empty or unsafe output → null → the UI falls back to the bundled
  * words with a friendly message. The model is never trusted blindly.
+ * Since v1.3.0 the tutor runs on the FREE open-source Pollinations API
+ * (services/ai.ts) — no Puter, no account, no balance.
  */
 
 import { z } from 'zod';
-import { chatWithTutor } from './puter';
+import { chatWithTutor } from './ai';
 import { speakContent } from './speech';
 import { dictationAudioId, type DictationWord } from '../content/dictation';
 import { COLORS } from '../content/colors-shapes';

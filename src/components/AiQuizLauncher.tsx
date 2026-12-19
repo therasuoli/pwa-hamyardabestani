@@ -7,7 +7,7 @@ import {
   type AiQuizModule,
   type AiSubjectContext,
 } from '../services/ai-content';
-import { isOnline } from '../services/puter';
+import { isOnline } from '../services/ai';
 import { sfxTap } from '../services/audio';
 import { useActiveStudent } from '../hooks/useActiveStudent';
 import { AiBadge } from './ui/TabIcon';

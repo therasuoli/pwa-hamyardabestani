@@ -7,8 +7,17 @@ import { StarBadge } from '../../components/ui/StarBadge';
 import { toPersianDigits } from '../../utils/persian';
 import { sfxTap, useAudioSettings } from '../../services/audio';
 import { cancelPersianSpeech, speakId, speakPersian } from '../../services/speech';
+import {
+  PIPER_VOICE_SIZE_MB,
+  deletePiperVoice,
+  downloadPiperVoice,
+  isPiperEngineSupported,
+  isPiperVoiceReady,
+  usePiperDownload,
+} from '../../services/piper';
+import { getAiKey, setAiKey } from '../../services/ai';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 function Toggle({
   label,
@@ -57,25 +66,46 @@ export function SettingsPage() {
     voiceEnabled,
     volume,
     speechRate,
-    aiVoiceEnabled,
+    piperEnabled,
     setSfxEnabled,
     setVoiceEnabled,
     setVolume,
     setSpeechRate,
-    setAiVoiceEnabled,
+    setPiperEnabled,
   } = useAudioSettings();
-  const [aiVoicePlaying, setAiVoicePlaying] = useState(false);
+  const piperDownload = usePiperDownload();
+  const [voicePlaying, setVoicePlaying] = useState(false);
+  const [voiceReady, setVoiceReady] = useState<boolean | null>(null);
+  const [keyInput, setKeyInput] = useState(getAiKey());
+  const [keySaved, setKeySaved] = useState(false);
 
-  function testAiVoice(): void {
+  function refreshVoiceReady(): void {
+    void isPiperVoiceReady().then((ready) => setVoiceReady(ready));
+  }
+
+  async function downloadVoice(): Promise<void> {
     sfxTap();
-    if (aiVoicePlaying) {
+    await downloadPiperVoice();
+    refreshVoiceReady();
+  }
+
+  async function removeVoice(): Promise<void> {
+    sfxTap();
+    await deletePiperVoice();
+    if (piperEnabled) setPiperEnabled(false);
+    refreshVoiceReady();
+  }
+
+  function testVoice(): void {
+    sfxTap();
+    if (voicePlaying) {
       cancelPersianSpeech();
-      setAiVoicePlaying(false);
+      setVoicePlaying(false);
       return;
     }
-    setAiVoicePlaying(true);
-    void speakPersian('سلام! من دانشیار هوشمند هستم؛ صدای من با هوش مصنوعی ساخته می‌شود و روان فارسی حرف می‌زنم .').then(
-      () => setAiVoicePlaying(false),
+    setVoicePlaying(true);
+    void speakPersian('سلام! من دانشیار هوشمند هستم؛ صدای من متن‌باز و کاملاً رایگان است و روان فارسی حرف می‌زنم .').then(
+      () => setVoicePlaying(false),
     );
   }
 
@@ -98,12 +128,6 @@ export function SettingsPage() {
             description="خواندن حرف‌ها، کلمه‌ها و عدد‌ها با صدای فارسی"
             checked={voiceEnabled}
             onChange={setVoiceEnabled}
-          />
-          <Toggle
-            label="صدای طبیعی هوش مصنوعی (Puter)"
-            description="خاموش = صدای فارسی رایگان دستگاه (پیشنهاد ما). روشن = صدای OpenAI، ولی از اعتبار Puter مصرف می‌کند."
-            checked={aiVoiceEnabled}
-            onChange={setAiVoiceEnabled}
           />
         </div>
         <div className="mt-3 rounded-2xl bg-slate-50 px-4 py-3">
@@ -148,14 +172,106 @@ export function SettingsPage() {
         >
           آزمایش صدا 🔈
         </Button>
-        <Button variant="secondary" className="mt-2 w-full" onClick={testAiVoice}>
-          {aiVoicePlaying ? 'توقف صدای هوشمند' : 'آزمایش صدای هوشمند 🤖'}
+        <Button variant="secondary" className="mt-2 w-full" onClick={testVoice}>
+          {voicePlaying ? 'توقف صدای هوشمند' : 'آزمایش صدای هوشمند 🤖'}
         </Button>
         <p className="mt-2 text-xs leading-5 text-slate-400">
           صداهای آموزشی داخل خود برنامه ذخیره شده‌اند و بدون اینترنت هم کار می‌کنند. به‌صورت پیش‌فرض همه‌ی بخش‌ها با
-          صدای فارسی «رایگان» دستگاه حرف می‌زنند؛ صدای هوش مصنوعی فقط با کلید بالا روشن می‌شود و هر جمله‌ی تازه از
-          اعتبار Puter استفاده می‌کند.
+          صدای فارسی «رایگان» دستگاه حرف می‌زنند؛ صدای متن‌باز Piper اختیاری است و پس از یک بار دانلود، همیشه آفلاین
+          و بدون هزینه کار می‌کند.
         </p>
+      </Card>
+
+      {/* Open-source Piper voice */}
+      <Card className="mt-4">
+        <p className="font-black text-slate-800">🗣️ صدای اپن‌سورس Piper (رایگان و آفلاین)</p>
+        <p className="mt-1 text-sm leading-6 text-slate-500">
+          صدای فارسی طبیعیِ متن‌باز (Mana — مجوز MIT) که داخل خود مرورگر ساخته می‌شود؛ نه حساب کاربری می‌خواهد، نه
+          هزینه دارد و نه محدودیت است. فقط یک بار {toPersianDigits(PIPER_VOICE_SIZE_MB)} مگابایت دانلود می‌شود و از آن
+          پس حتی بدون اینترنت هم کار می‌کند.
+        </p>
+        {!isPiperEngineSupported() && (
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-accent">
+            این مرورگر از موتور صوتی متن‌باز پشتیبانی نمی‌کند؛ صدای رایگان دستگاه به کار خود ادامه می‌دهد.
+          </p>
+        )}
+        <p className="mt-2 text-xs font-bold text-slate-400">
+          وضعیت صدا:{' '}
+          {piperDownload.state === 'downloading'
+            ? `در حال دانلود… ${toPersianDigits(piperDownload.progress ?? 0)}٪`
+            : voiceReady === false
+              ? 'دانلود نشده است'
+              : voiceReady === true
+                ? 'آماده است ✓'
+                : 'بررسی نشده'}
+        </p>
+        {piperDownload.state === 'downloading' && (
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${piperDownload.progress ?? 0}%` }} />
+          </div>
+        )}
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={() => void downloadVoice()} disabled={!isPiperEngineSupported() || piperDownload.state === 'downloading'}>
+            {voiceReady ? 'دانلود دوباره' : `دانلود صدا (${toPersianDigits(PIPER_VOICE_SIZE_MB)}MB)`}
+          </Button>
+          <Button variant="secondary" onClick={() => void removeVoice()} disabled={!isPiperEngineSupported()}>
+            حذف صدا
+          </Button>
+        </div>
+        <div className="mt-2">
+          <Toggle
+            label="استفاده از صدای Piper در همه‌ی بخش‌ها"
+            description={
+              voiceReady === true
+                ? 'روشن = همه با صدای طبیعی متن‌باز حرف می‌زنند (آفلاین هم)'
+                : 'برای فعال‌سازی، اول صدای Piper را دانلود کن'
+            }
+            checked={piperEnabled && voiceReady === true}
+            onChange={(v) => {
+              if (v && voiceReady !== true) return; // honest: nothing to enable yet
+              setPiperEnabled(v);
+            }}
+          />
+        </div>
+        {piperDownload.state === 'error' && (
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-accent">
+            دانلود انجام نشد — اینترنت را بررسی کن و دوباره امتحان کن.
+          </p>
+        )}
+      </Card>
+
+      {/* Free AI service (Pollinations) */}
+      <Card className="mt-4">
+        <p className="font-black text-slate-800">🤖 هوش مصنوعی رایگان (متن‌باز)</p>
+        <p className="mt-1 text-sm leading-6 text-slate-500">
+          «دانشیار هوشمند» و «تمرین تازه» با سرویس متن‌باز Pollinations کار می‌کنند — بدون ثبت‌نام، بدون کلید و بدون
+          هیچ هزینه‌ای. نسخه‌ی رایگان هر ۴۵ ثانیه یک پاسخ می‌دهد؛ اگر کلید رایگان از enter.pollinations.ai بسازی
+          (اختیاری)، پاسخ‌ها نامحدود می‌شوند. کلید فقط روی همین دستگاه ذخیره می‌شود.
+        </p>
+        <div className="mt-3 flex items-center gap-2">
+          <input
+            value={keyInput}
+            onChange={(e) => setKeyInput(e.target.value)}
+            placeholder="کلید رایگان Pollinations (اختیاری)"
+            aria-label="کلید رایگان Pollinations"
+            dir="ltr"
+            className="min-w-0 flex-1 rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-700 outline-none placeholder:text-slate-300"
+          />
+          <Button
+            variant="secondary"
+            onClick={() => {
+              sfxTap();
+              setAiKey(keyInput);
+              setKeySaved(true);
+              window.setTimeout(() => setKeySaved(false), 1500);
+            }}
+          >
+            {keySaved ? 'ذخیره شد ✓' : 'ذخیره کلید'}
+          </Button>
+        </div>
+        <Link to="/assistant" className="mt-3 inline-block">
+          <Button variant="secondary">رفتن به دانشیار هوشمند</Button>
+        </Link>
       </Card>
 
       <Card className="mt-4">
@@ -191,18 +307,6 @@ export function SettingsPage() {
         </p>
         <Link to="/parent" className="mt-3 inline-block">
           <Button variant="secondary">رفتن به پنل والدین</Button>
-        </Link>
-      </Card>
-
-      <Card className="mt-4">
-        <p className="font-black text-slate-800">🤖 هوش مصنوعی (Puter)</p>
-        <p className="mt-1 text-sm leading-6 text-slate-500">
-          «دانشیار هوشمند» و «تمرین تازه‌ی املا» با هوش مصنوعی Puter کار می‌کنند و فقط وقتی به اینترنت وصل باشی فعال
-          می‌شوند. Puter مدل «کاربر هزینه می‌کند» دارد؛ اگر اعتبار حساب تمام شود، این دو بخش پیام مناسب نشان می‌دهند و
-          بقیه‌ی برنامه — با صدای رایگان دستگاه و محتوای آفلاین — کامل به کار خود ادامه می‌دهد.
-        </p>
-        <Link to="/assistant" className="mt-3 inline-block">
-          <Button variant="secondary">رفتن به دانشیار هوشمند</Button>
         </Link>
       </Card>
 

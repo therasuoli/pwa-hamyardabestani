@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { GRADE_LABELS, dictationWordsForGrade } from '../../content/dictation';
 import { generateDictationWords, saveAiDictation, playDictationWord, DIFFICULTY_LABELS, type AiDifficulty } from '../../services/ai-content';
-import { isOnline } from '../../services/puter';
+import { isOnline } from '../../services/ai';
 import { sfxTap } from '../../services/audio';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { Card } from '../../components/ui/Card';
