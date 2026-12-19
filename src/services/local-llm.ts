@@ -75,6 +75,15 @@ export const LOCAL_MODEL_SIZE_HINT_MB = 335;
 const MODEL_DIR = 'models/qwen3-0.6b-q4f16_1';
 /** The WebGPU model library, vendored next to the weights. */
 const MODEL_LIB_FILE = 'Qwen3-0.6B-q4f16_1_cs1k-webgpu.wasm';
+/** Same-origin module worker that runs the whole engine (see public/…). */
+const ENGINE_WORKER_FILE = 'webllm-engine-worker.js';
+/** If the worker (or its CDN runtime import) is not up after this long, fall back. */
+const WORKER_START_TIMEOUT_MS = 20_000;
+
+function engineWorkerUrl(): string {
+  const base: string = import.meta.env?.BASE_URL ?? '/';
+  return `${base}${ENGINE_WORKER_FILE}`;
+}
 
 /** Same-origin base URL of the vendored weights (BASE_URL = '/pwa-hamyardabestani/' on Pages). */
 function vendoredModelUrl(): string {
@@ -132,6 +141,33 @@ export function isWebGpuAvailable(): boolean {
   return 'gpu' in navigator && navigator.gpu !== undefined && navigator.gpu !== null;
 }
 
+/** Cached result of the async adapter probe (null = not probed yet). */
+let webGpuProbeResult: boolean | null = null;
+
+/**
+ * HONEST WebGPU support check. `isWebGpuAvailable()` only sees whether the
+ * `navigator.gpu` OBJECT exists — on several real devices/headless contexts
+ * it exists but `requestAdapter()` resolves null, and the parent would be
+ * offered a doomed ~۳۳۵MB download that fails after minutes («هنگ کردن /
+ * آماده‌سازی نشد» reports). This probes the actual GPU adapter ONCE and
+ * remembers the answer for the whole session.
+ */
+export async function probeWebGpuSupport(): Promise<boolean> {
+  if (!isWebGpuAvailable()) {
+    webGpuProbeResult = false;
+    return false;
+  }
+  if (webGpuProbeResult !== null) return webGpuProbeResult;
+  try {
+    const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+    const adapter = gpu ? await gpu.requestAdapter() : null;
+    webGpuProbeResult = adapter !== null && adapter !== undefined;
+  } catch {
+    webGpuProbeResult = false;
+  }
+  return webGpuProbeResult;
+}
+
 /* ------------------------------------------------------------------ */
 /* Status store (mirrors the Piper voice download store)               */
 /* ------------------------------------------------------------------ */
@@ -144,6 +180,8 @@ interface LocalLlmStore {
   progress: number | null;
   /** Raw MLC progress text (English, kept short for the UI). */
   message: string;
+  /** True when the load has made no progress for a long while. */
+  stalled: boolean;
   set: (patch: Partial<Omit<LocalLlmStore, 'set'>>) => void;
 }
 
@@ -151,8 +189,42 @@ export const useLocalLlm = create<LocalLlmStore>((set) => ({
   state: 'idle',
   progress: null,
   message: '',
+  stalled: false,
   set: (patch) => set(patch),
 }));
+
+/* ------------------------------------------------------------------ */
+/* Stall watchdog (honest feedback for a frozen download)               */
+/* ------------------------------------------------------------------ */
+
+/** Show the «stalled» hint after this much time without any progress. */
+const STALL_AFTER_MS = 90_000;
+const STALL_CHECK_INTERVAL_MS = 15_000;
+
+let lastProgressAt = 0;
+let stallTimer: number | null = null;
+
+function noteProgress(): void {
+  lastProgressAt = Date.now();
+  if (useLocalLlm.getState().stalled) useLocalLlm.getState().set({ stalled: false });
+}
+
+function startStallWatch(): void {
+  stopStallWatch();
+  lastProgressAt = Date.now();
+  stallTimer = window.setInterval(() => {
+    if (Date.now() - lastProgressAt > STALL_AFTER_MS) {
+      useLocalLlm.getState().set({ stalled: true });
+    }
+  }, STALL_CHECK_INTERVAL_MS);
+}
+
+function stopStallWatch(): void {
+  if (stallTimer !== null) {
+    window.clearInterval(stallTimer);
+    stallTimer = null;
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Engine lifecycle                                                    */
@@ -160,6 +232,8 @@ export const useLocalLlm = create<LocalLlmStore>((set) => ({
 
 let enginePromise: Promise<MLCEngineInterface> | null = null;
 let engine: MLCEngineInterface | null = null;
+/** The dedicated worker running the engine (null on the classic path). */
+let engineWorker: Worker | null = null;
 /** Set once loading failed, so callers fail fast instead of re-downloading. */
 let lastError: string | null = null;
 
@@ -212,6 +286,67 @@ export async function downloadLocalModel(): Promise<boolean> {
 }
 
 /**
+ * Create the engine INSIDE a dedicated worker: the ~۳۳۵MB weight download,
+ * the tokenizer load, the GPU shader compilation and every generation step
+ * then run OFF the main thread — the UI (and the download progress bar)
+ * stay responsive, which was the «هنگ کردن مغز محلی» bug. Resolves null
+ * when the worker path cannot start (old WebView, blocked CDN, no Worker
+ * support) — the caller then falls back to the classic in-page engine.
+ */
+async function workerEngineAttempt(
+  webllm: WebLlmModule,
+  record: ModelRecord,
+  useVendored: boolean,
+  onProgress: (progress: number, text: string) => void,
+): Promise<MLCEngineInterface | null> {
+  if (typeof Worker === 'undefined') return null;
+  let worker: Worker | null = null;
+  try {
+    worker = new Worker(engineWorkerUrl(), { type: 'module' });
+    const w = worker;
+    return await new Promise<MLCEngineInterface>((resolve, reject) => {
+      let sawProgress = false;
+      const watchdog = window.setTimeout(() => {
+        if (!sawProgress) reject(new Error('worker-start-timeout'));
+      }, WORKER_START_TIMEOUT_MS);
+      const onWorkerError = (): void => reject(new Error('worker-start-failed'));
+      w.addEventListener('error', onWorkerError);
+      const engineConfig = {
+        ...(useVendored ? { appConfig: { model_list: [record] } } : {}),
+        initProgressCallback: (r: { progress: number; text: string }) => {
+          // First progress event ⇒ the worker is alive and talking; the
+          // start deadline no longer applies (the download itself may
+          // legitimately take many minutes).
+          sawProgress = true;
+          window.clearTimeout(watchdog);
+          noteProgress();
+          onProgress(r.progress, r.text);
+        },
+      };
+      webllm.CreateWebWorkerMLCEngine(w, LOCAL_MODEL_PRIMARY, engineConfig).then(
+        (created) => {
+          window.clearTimeout(watchdog);
+          w.removeEventListener('error', onWorkerError);
+          engineWorker = w; // remembered so «حذف مدل» can free it too
+          resolve(created);
+        },
+        (err: unknown) => {
+          window.clearTimeout(watchdog);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        },
+      );
+    });
+  } catch {
+    try {
+      worker?.terminate();
+    } catch {
+      // already dead
+    }
+    return null;
+  }
+}
+
+/**
  * Create the engine from the copy the device already holds (never a
  * download); with no cached copy, the VENDORED weights are downloaded —
  * this path is reached only through the explicit تنظیمات opt-in.
@@ -220,6 +355,9 @@ export async function downloadLocalModel(): Promise<boolean> {
  * (repository) URLs, passing no config selects the stock prebuilt
  * (Hugging Face). If the chosen source fails (deploy without the files,
  * blocked CDN, …) the other source is tried exactly once.
+ *
+ * The WORKER engine is always tried first (the anti-freeze fix); this
+ * classic in-page path is the fallback for environments that refuse it.
  */
 async function createEngine(
   webllm: WebLlmModule,
@@ -228,16 +366,30 @@ async function createEngine(
 ): Promise<MLCEngineInterface> {
   const vendoredConfig = {
     appConfig: { model_list: [record] },
-    initProgressCallback: (r: { progress: number; text: string }) => onProgress(r.progress, r.text),
+    initProgressCallback: (r: { progress: number; text: string }) => {
+      noteProgress();
+      onProgress(r.progress, r.text);
+    },
   };
   const stockConfig = {
-    initProgressCallback: (r: { progress: number; text: string }) => onProgress(r.progress, r.text),
+    initProgressCallback: (r: { progress: number; text: string }) => {
+      noteProgress();
+      onProgress(r.progress, r.text);
+    },
   };
   const vendoredCached = await isVendoredCopyCached(webllm, record);
   const stockCached = vendoredCached ? false : await isStockCopyCached(webllm);
   // Prefer the copy the device ALREADY holds; with nothing cached,
   // download the vendored (repository) weights.
   const vendoredFirst = vendoredCached || !stockCached;
+
+  if (typeof Worker !== 'undefined') {
+    const inWorker = await workerEngineAttempt(webllm, record, vendoredFirst, onProgress);
+    if (inWorker) return inWorker;
+    const inWorkerFallback = await workerEngineAttempt(webllm, record, !vendoredFirst, onProgress);
+    if (inWorkerFallback) return inWorkerFallback;
+    // fall through to the classic in-page engine
+  }
   try {
     return await webllm.CreateMLCEngine(LOCAL_MODEL_PRIMARY, vendoredFirst ? vendoredConfig : stockConfig);
   } catch {
@@ -252,7 +404,8 @@ function startEngine(): Promise<MLCEngineInterface | null> {
     enginePromise = (async (): Promise<MLCEngineInterface> => {
       const webllm = await loadWebLlm();
       const record = await vendoredModelRecord(webllm);
-      useLocalLlm.getState().set({ state: 'loading', progress: 0, message: '' });
+      useLocalLlm.getState().set({ state: 'loading', progress: 0, message: '', stalled: false });
+      startStallWatch();
       const created = await createEngine(webllm, record, (progress, text) => {
         useLocalLlm.getState().set({
           state: 'loading',
@@ -260,11 +413,13 @@ function startEngine(): Promise<MLCEngineInterface | null> {
           message: text.slice(0, 140),
         });
       });
+      stopStallWatch();
       engine = created;
-      useLocalLlm.getState().set({ state: 'ready', progress: 100, message: '' });
+      useLocalLlm.getState().set({ state: 'ready', progress: 100, message: '', stalled: false });
       return created;
     })().catch((error: unknown) => {
       enginePromise = null;
+      stopStallWatch();
       lastError = error instanceof Error ? `${error.name}: ${error.message}` : 'engine-load-failed';
       useLocalLlm.getState().set({ state: 'error', progress: null, message: lastError });
       throw error;
@@ -276,7 +431,8 @@ function startEngine(): Promise<MLCEngineInterface | null> {
 /** Clear the sticky failure so a retry (e.g. after freeing storage) works. */
 export function resetLocalLlmError(): void {
   lastError = null;
-  useLocalLlm.getState().set({ state: 'idle', progress: null, message: '' });
+  stopStallWatch();
+  useLocalLlm.getState().set({ state: 'idle', progress: null, message: '', stalled: false });
 }
 
 /* ------------------------------------------------------------------ */
@@ -362,6 +518,13 @@ export async function deleteLocalModel(): Promise<void> {
   engine = null;
   enginePromise = null;
   lastError = null;
+  stopStallWatch();
+  try {
+    engineWorker?.terminate();
+  } catch {
+    // already terminated
+  }
+  engineWorker = null;
   try {
     const webllm = await loadWebLlm();
     const record = await vendoredModelRecord(webllm);
@@ -372,7 +535,7 @@ export async function deleteLocalModel(): Promise<void> {
   } catch {
     // nothing cached, or storage unavailable
   }
-  useLocalLlm.getState().set({ state: 'idle', progress: null, message: '' });
+  useLocalLlm.getState().set({ state: 'idle', progress: null, message: '', stalled: false });
 }
 
 /** Test-only: reset every module-internal handle. */
@@ -380,5 +543,12 @@ export function _resetLocalLlmForTests(): void {
   engine = null;
   enginePromise = null;
   lastError = null;
-  useLocalLlm.getState().set({ state: 'idle', progress: null, message: '' });
+  stopStallWatch();
+  try {
+    engineWorker?.terminate();
+  } catch {
+    // already terminated
+  }
+  engineWorker = null;
+  useLocalLlm.getState().set({ state: 'idle', progress: null, message: '', stalled: false });
 }

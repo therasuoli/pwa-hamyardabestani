@@ -104,7 +104,7 @@ interface OrtSession {
 interface OrtNamespace {
   env: { wasm: { wasmPaths?: string; numThreads?: number; proxy?: boolean } };
   InferenceSession: {
-    create(uri: string): Promise<OrtSession>;
+    create(uri: string | ArrayBufferView | ArrayBuffer): Promise<OrtSession>;
   };
   /** In onnxruntime-web the Tensor CLASS lives on the top-level ort
    * namespace — NOT on InferenceSession (reading it from there yields
@@ -228,14 +228,73 @@ export async function isPiperVoiceReady(): Promise<boolean> {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Stall-guarded fetching                                              */
+/* ------------------------------------------------------------------ */
+
+/** Abort a transfer once it stops making progress for this long. */
+const FETCH_STALL_MS = 20_000;
+
+/** A fetch that can self-cancel when the transfer stops moving. */
+interface GuardedResponse {
+  response: Response;
+  /** Re-arm the watchdog — call for every body chunk that arrives. */
+  touch: () => void;
+  /** Cancel the watchdog (all bytes are already in memory). */
+  stop: () => void;
+}
+
+/**
+ * fetch whose transfer self-cancels when nothing arrives within `stallMs`
+ * (neither the response headers nor any further body bytes). On the
+ * throttled mobile networks this app actually runs on, a stalled ۶۱MB
+ * voice download used to sit at «در حال دانلود… ۰٪» forever — now it
+ * becomes an honest, retryable error state instead of a silent hang.
+ */
+async function fetchStallGuarded(url: string, stallMs: number): Promise<GuardedResponse | null> {
+  const controller = new AbortController();
+  let timer = 0;
+  const arm = (): void => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => controller.abort(), stallMs);
+  };
+  arm();
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) {
+      window.clearTimeout(timer);
+      return null;
+    }
+    return { response, touch: arm, stop: () => window.clearTimeout(timer) };
+  } catch {
+    window.clearTimeout(timer);
+    return null;
+  }
+}
+
+/** Read a response body into one buffer, touching the stall guard per chunk. */
+async function responseToArrayBuffer(response: Response, touch?: () => void): Promise<ArrayBuffer> {
+  if (!response.body || !touch) return response.arrayBuffer();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  for (;;) {
+    const step = await reader.read();
+    if (step.done) break;
+    chunks.push(step.value);
+    touch();
+  }
+  const bytes = new Blob(chunks as BlobPart[]);
+  chunks.length = 0; // free the raw chunks before the final copy
+  return bytes.arrayBuffer();
+}
+
 /** Try each source in order; resolve the first OK response (or null). */
 async function fetchFirst(urls: readonly string[]): Promise<Response | null> {
   for (const url of urls) {
-    try {
-      const response = await fetch(url);
-      if (response.ok) return response;
-    } catch {
-      // unreachable source (geo-block, offline, CORS) — try the next one
+    const guard = await fetchStallGuarded(url, FETCH_STALL_MS);
+    if (guard) {
+      guard.stop();
+      return guard.response;
     }
   }
   return null;
@@ -258,28 +317,51 @@ export async function downloadPiperVoice(onProgress?: (percent: number) => void)
     onProgress?.(clamped);
   };
   try {
-    const configResponse = await fetchFirst(PIPER_VOICE_SOURCES.config);
+    // Each source is fetched with a stall guard: a transfer that stops
+    // moving for FETCH_STALL_MS aborts itself and the NEXT source (the
+    // upstream fallback) gets its own fresh attempt.
+    let configResponse: Response | null = null;
+    for (const url of PIPER_VOICE_SOURCES.config) {
+      const guard = await fetchStallGuarded(url, FETCH_STALL_MS);
+      if (guard) {
+        guard.stop(); // tiny JSON — headers imply the body follows at once
+        configResponse = guard.response;
+        break;
+      }
+    }
     if (!configResponse) throw new Error('config-unreachable');
     await cache.put(VOICE_CONFIG_URL, configResponse.clone());
 
-    const modelResponse = await fetchFirst(PIPER_VOICE_SOURCES.model);
-    if (!modelResponse) throw new Error('model-unreachable');
+    let modelGuard: GuardedResponse | null = null;
+    for (const url of PIPER_VOICE_SOURCES.model) {
+      const guard = await fetchStallGuarded(url, FETCH_STALL_MS);
+      if (guard) {
+        modelGuard = guard;
+        break;
+      }
+    }
+    if (!modelGuard) throw new Error('model-unreachable');
 
+    const modelResponse = modelGuard.response;
     const total = Number(modelResponse.headers.get('content-length') ?? 0);
     if (modelResponse.body && total > 0) {
       const reader = modelResponse.body.getReader();
       const chunks: Uint8Array[] = [];
       let loaded = 0;
       for (;;) {
-        const step = await reader.read();
+        const step = await reader.read(); // the watchdog aborts this read on a stall
         if (step.done) break;
         chunks.push(step.value);
         loaded += step.value.byteLength;
+        modelGuard.touch();
         report((loaded / total) * 100);
       }
+      modelGuard.stop(); // all bytes in memory — no abort needed during the write
       const blob = new Blob(chunks as BlobPart[], { type: 'application/octet-stream' });
+      chunks.length = 0; // free the raw bytes before the (slow) cache write
       await cache.put(VOICE_MODEL_URL, new Response(blob, { headers: modelResponse.headers }));
     } else {
+      modelGuard.stop();
       await cache.put(VOICE_MODEL_URL, modelResponse.clone());
       report(100);
     }
@@ -306,8 +388,17 @@ export async function deletePiperVoice(): Promise<void> {
     // storage unavailable — nothing to delete
   }
   enginePromise = null;
+  engineFailedAt = 0;
   engine = null;
+  for (const url of aiAudioMemory.values()) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // already revoked
+    }
+  }
   aiAudioMemory.clear();
+  inFlight.clear();
   usePiperDownload.getState().set({ state: 'idle', progress: null, message: '' });
 }
 
@@ -315,19 +406,27 @@ export async function deletePiperVoice(): Promise<void> {
  * Fetch with a Cache-API fallback: any cached copy first, then each
  * source in order (repository copy, then upstream). Successful bytes
  * are always stored under the FIRST (canonical) URL so later lookups
- * find them regardless of which source served them.
+ * find them regardless of which source served them. Network transfers
+ * carry a stall guard; the returned wrapper lets the caller keep the
+ * guard alive while the body is being read.
  */
-async function fetchCached(cache: Cache | null, urls: readonly string[]): Promise<Response | null> {
+async function fetchCachedGuarded(cache: Cache | null, urls: readonly string[]): Promise<GuardedResponse | null> {
   try {
     for (const url of urls) {
       const hit = cache ? await cache.match(url) : null;
-      if (hit && hit.ok) return hit;
+      if (hit && hit.ok) {
+        return { response: hit, touch: () => {}, stop: () => {} };
+      }
     }
     for (const url of urls) {
-      const response = await fetch(url);
-      if (response.ok) {
-        if (cache) await cache.put(urls[0], response.clone());
-        return response;
+      const guard = await fetchStallGuarded(url, FETCH_STALL_MS);
+      if (guard) {
+        try {
+          if (cache) await cache.put(urls[0], guard.response.clone());
+        } catch {
+          // storage full — the in-memory copy still works for this session
+        }
+        return guard;
       }
     }
     return null;
@@ -343,6 +442,10 @@ async function fetchCached(cache: Cache | null, urls: readonly string[]): Promis
 let enginePromise: Promise<PiperEngine | null> | null = null;
 let engine: { session: OrtSession; config: PiperVoiceConfig; phonemize: PhonemizeModule; idToPhoneme: Record<number, string> } | null =
   null;
+/** When the last engine build failed — a rebuild is allowed after a cooldown. */
+let engineFailedAt = 0;
+/** After a failed build, wait this long before a new utterance may retry. */
+const ENGINE_RETRY_AFTER_MS = 60_000;
 
 /** text → blob URL of the rendered WAV (instant replays). */
 const aiAudioMemory = new Map<string, string>();
@@ -351,7 +454,20 @@ const inFlight = new Map<string, Promise<string | null>>();
 function rememberUrl(text: string, url: string): string {
   if (aiAudioMemory.size >= AUDIO_MEMORY_CAP) {
     const oldest = aiAudioMemory.keys().next().value;
-    if (oldest !== undefined) aiAudioMemory.delete(oldest);
+    if (oldest !== undefined) {
+      const oldUrl = aiAudioMemory.get(oldest);
+      aiAudioMemory.delete(oldest);
+      // Each entry is a rendered WAV (potentially megabytes) — actually
+      // releasing the evicted blob is what keeps long sessions from
+      // slowly filling the renderer's memory.
+      if (oldUrl && oldUrl !== url) {
+        try {
+          URL.revokeObjectURL(oldUrl);
+        } catch {
+          // already revoked
+        }
+      }
+    }
   }
   aiAudioMemory.set(text, url);
   return url;
@@ -393,35 +509,45 @@ function loadPhonemizeFactory(): Promise<PhonemizeFactory | null> {
 
 async function buildEngine(): Promise<PiperEngine | null> {
   const voiceCache = await cacheOpen(VOICE_CACHE);
-  const [config, model] = await Promise.all([
-    fetchCached(voiceCache, PIPER_VOICE_SOURCES.config),
-    fetchCached(voiceCache, PIPER_VOICE_SOURCES.model),
+  const [configGuard, modelGuard] = await Promise.all([
+    fetchCachedGuarded(voiceCache, PIPER_VOICE_SOURCES.config),
+    fetchCachedGuarded(voiceCache, PIPER_VOICE_SOURCES.model),
   ]);
-  if (!config || !model) return null;
-  const voiceConfig: unknown = await config.json();
+  if (!configGuard || !modelGuard) return null;
+  const voiceConfig: unknown = await configGuard.response.json();
+  configGuard.stop();
   if (!isVoiceConfig(voiceConfig)) return null;
-  const modelUrl = URL.createObjectURL(await model.blob());
+  // The weights as ONE typed buffer (not a blob URL): with the proxy
+  // worker, ort hands the bytes straight to its worker — no second fetch,
+  // no cross-context blob-URL quirks.
+  const modelBuffer = new Uint8Array(await responseToArrayBuffer(modelGuard.response, modelGuard.touch));
+  modelGuard.stop();
 
   const ort: OrtModule | null = await import('onnxruntime-web')
     .then((m) => m as unknown as OrtModule)
     .catch(() => null);
   if (!ort) return null;
-  // GitHub Pages has no COOP/COEP → single-thread. The WASM prefix is
-  // chosen per attempt below (repository copy first, CDN fallback).
+  // GitHub Pages has no COOP/COEP → single thread. PROXY FIRST: with
+  // env.wasm.proxy the session init (۶۱MB into the WASM heap) and EVERY
+  // later synthesis run inside ort's own worker — the main thread (and
+  // the whole UI) no longer freezes, which was the «هنگ کردن پس از
+  // دانلود فایل صوتی» bug. The in-page (blocking) mode stays as the
+  // automatic fallback for browsers/contexts that refuse the proxy.
   ort.env.wasm.numThreads = 1;
-  ort.env.wasm.proxy = false;
 
   const factory = await loadPhonemizeFactory();
   if (!factory) return null;
 
   const engineCache = await cacheOpen('hamyar-piper-engine');
-  const [wasmResponse, dataResponse] = await Promise.all([
-    fetchCached(engineCache, [`${ENGINE_REPO_BASE}${PHONEMIZE_WASM}`, `${ENGINE_GH}${PHONEMIZE_WASM}`, `${ENGINE_GH_FALLBACK}${PHONEMIZE_WASM}`]),
-    fetchCached(engineCache, [`${ENGINE_REPO_BASE}${PHONEMIZE_DATA}`, `${ENGINE_GH}${PHONEMIZE_DATA}`, `${ENGINE_GH_FALLBACK}${PHONEMIZE_DATA}`]),
+  const [wasmGuard, dataGuard] = await Promise.all([
+    fetchCachedGuarded(engineCache, [`${ENGINE_REPO_BASE}${PHONEMIZE_WASM}`, `${ENGINE_GH}${PHONEMIZE_WASM}`, `${ENGINE_GH_FALLBACK}${PHONEMIZE_WASM}`]),
+    fetchCachedGuarded(engineCache, [`${ENGINE_REPO_BASE}${PHONEMIZE_DATA}`, `${ENGINE_GH}${PHONEMIZE_DATA}`, `${ENGINE_GH_FALLBACK}${PHONEMIZE_DATA}`]),
   ]);
-  if (!wasmResponse || !dataResponse) return null;
-  const wasmUrl = URL.createObjectURL(await wasmResponse.blob());
-  const dataUrl = URL.createObjectURL(await dataResponse.blob());
+  if (!wasmGuard || !dataGuard) return null;
+  const wasmUrl = URL.createObjectURL(new Blob([await responseToArrayBuffer(wasmGuard.response, wasmGuard.touch)]));
+  const dataUrl = URL.createObjectURL(new Blob([await responseToArrayBuffer(dataGuard.response, dataGuard.touch)]));
+  wasmGuard.stop();
+  dataGuard.stop();
 
   let callback: ((data: string) => void) | null = null;
   const module = await factory({
@@ -439,16 +565,28 @@ async function buildEngine(): Promise<PiperEngine | null> {
   if (!module) return null;
 
   let session: OrtSession | null = null;
-  for (const base of [ORT_WASM_REPO_BASE, ORT_WASM_CDN_FALLBACK]) {
-    ort.env.wasm.wasmPaths = base;
-    try {
-      session = await ort.InferenceSession.create(modelUrl);
-      break;
-    } catch {
-      // This prefix failed (rare) — the fallback prefix gets a try too.
+  for (const proxy of [true, false]) {
+    ort.env.wasm.proxy = proxy;
+    for (const base of [ORT_WASM_REPO_BASE, ORT_WASM_CDN_FALLBACK]) {
+      ort.env.wasm.wasmPaths = base;
+      try {
+        session = await ort.InferenceSession.create(modelBuffer);
+        break;
+      } catch {
+        // This proxy/prefix combination failed (rare) — the next one gets a try.
+      }
     }
+    if (session) break;
   }
   if (!session) return null;
+  // The engine module has already fetched the wasm + data by now — the
+  // temporary object URLs are no longer needed.
+  try {
+    URL.revokeObjectURL(wasmUrl);
+    URL.revokeObjectURL(dataUrl);
+  } catch {
+    // nothing to revoke
+  }
 
   engine = { session, config: voiceConfig, phonemize: module, idToPhoneme: invertPhonemeMap(voiceConfig.phoneme_id_map) };
 
@@ -515,10 +653,26 @@ function isVoiceConfig(value: unknown): value is PiperVoiceConfig {
   );
 }
 
-/** Get (and memoize) the engine, or null when it cannot start. */
+/**
+ * Get (and memoize) the engine, or null when it cannot start. A FAILED
+ * build no longer sticks forever: the promise is dropped so a later
+ * utterance (after a short cooldown) may rebuild it — previously one
+ * unlucky build (flaky network at launch) silently disabled the open-
+ * source voice until the next full page reload.
+ */
 function getEngine(): Promise<PiperEngine | null> {
   if (!isPiperEngineSupported()) return Promise.resolve(null);
-  if (!enginePromise) enginePromise = buildEngine().catch(() => null);
+  if (enginePromise) return enginePromise;
+  if (engineFailedAt && Date.now() - engineFailedAt < ENGINE_RETRY_AFTER_MS) {
+    return Promise.resolve(null);
+  }
+  const building = buildEngine().catch(() => null);
+  enginePromise = building.then((result) => {
+    if (result) return result;
+    engineFailedAt = Date.now();
+    enginePromise = null; // allow a later retry
+    return null;
+  });
   return enginePromise;
 }
 

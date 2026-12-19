@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useActiveStudent } from '../../hooks/useActiveStudent';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -21,6 +21,7 @@ import {
   downloadLocalModel,
   isWebGpuAvailable,
   LOCAL_MODEL_SIZE_HINT_MB,
+  probeWebGpuSupport,
   useLocalLlm,
 } from '../../services/local-llm';
 
@@ -86,6 +87,18 @@ export function SettingsPage() {
   const [voiceReady, setVoiceReady] = useState<boolean | null>(null);
   const [keyInput, setKeyInput] = useState(getAiKey());
   const [keySaved, setKeySaved] = useState(false);
+  // Honest WebGPU support: navigator.gpu alone can lie (the object exists,
+  // but requestAdapter() resolves null) — probe the real adapter once.
+  const [webGpuOk, setWebGpuOk] = useState<boolean>(() => isWebGpuAvailable());
+  useEffect(() => {
+    let cancelled = false;
+    void probeWebGpuSupport().then((ok) => {
+      if (!cancelled) setWebGpuOk(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function refreshVoiceReady(): void {
     void isPiperVoiceReady().then((ready) => setVoiceReady(ready));
@@ -257,7 +270,7 @@ export function SettingsPage() {
           بدون اینترنت و بدون هیچ هزینه‌ای است و سؤال حتی از دستگاه بیرون نمی‌رود. فقط یک بار حدود
           {' '}{toPersianDigits(LOCAL_MODEL_SIZE_HINT_MB)} مگابایت دانلود می‌شود.
         </p>
-        {!isWebGpuAvailable() ? (
+        {!webGpuOk ? (
           <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-accent">
             این دستگاه از WebGPU پشتیبانی نمی‌کند؛ دانشیار از مغز ابری رایگان استفاده می‌کند.
           </p>
@@ -280,6 +293,11 @@ export function SettingsPage() {
             )}
             {localLlm.state === 'loading' && localLlm.message && (
               <p className="mt-1 truncate text-[10px] font-bold text-slate-300" dir="ltr">{localLlm.message}</p>
+            )}
+            {localLlm.state === 'loading' && localLlm.stalled && (
+              <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-accent">
+                مدتی است پیشرفتی ندیده شده — اینترنت را بررسی کن. اگر چند دقیقه دیگر هم پیشرفت نکرد، برنامه را کامل ببند و دوباره باز کن؛ دانلود از سر گرفته می‌شود.
+              </p>
             )}
             <div className="mt-3 grid grid-cols-2 gap-2">
               <Button
