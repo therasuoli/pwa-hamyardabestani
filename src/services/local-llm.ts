@@ -6,30 +6,43 @@
  * 2.0 open weights) compiled by **WebLLM/MLC** to WebGPU+WASM. Consequences:
  *
  *   - 100% FREE — no API, no key, no «low balance», no rate limit;
- *   - OFFLINE — after the one-time download (~۵۰۰MB) WebLLM keeps the
+ *   - OFFLINE — after the one-time download (~۳۳۵MB) WebLLM keeps the
  *     weights in the browser Cache API, so the tutor works with the
  *     internet off, exactly like the rest of the app;
  *   - PRIVATE — nothing leaves the device: no fetch is made at all
  *     during generation;
  *   - MODERN — WebGPU inference with MLC's prebuilt quantized kernels.
  *
+ * v1.5.0 — «مدل داخل مخزن»: the weights ship INSIDE this repository
+ * (public/models/qwen3-0.6b-q4f16_1/) and are served SAME-ORIGIN by
+ * GitHub Pages, together with the WebGPU model library (.wasm). This
+ * removes the Hugging Face dependency entirely — huggingface.co blocks
+ * Iranian IPs, so for the app's real users the stock prebuilt URLs never
+ * worked reliably. The stock prebuilt (HF CDN) remains an automatic
+ * fallback purely for resilience. WebLLM caches whichever copy it loads
+ * in its own browser cache; the service worker deliberately never
+ * double-caches these files (see vite.config.ts).
+ *
  * The engine is a dynamic import, so the ~2MB WebLLM runtime never lands
  * in the app's initial bundle; the weights download ONLY when the parent
- * explicitly opts in from تنظیمات (respects school data budgets).
+ * explicitly opts in from تنظیمات (respects school data budgets). A
+ * child's tap can NEVER start a download — the tutor chat uses
+ * ensureLocalEngine(), which resolves null when no copy is cached.
  *
  * Chain position: this engine is the PRIMARY tutor brain once ready; the
  * free Pollinations cloud remains the automatic fallback (services/tutor.ts).
  */
 
 import { create } from 'zustand';
-import type { MLCEngineInterface } from '@mlc-ai/web-llm';
+import type { MLCEngineInterface, ModelRecord } from '@mlc-ai/web-llm';
 import type { AiChatMessage } from './ai';
+import { withTimeout } from '../utils/async';
 
 /**
  * The WebLLM RUNTIME loads lazily from jsDelivr (the same pattern as the
  * Piper WASM engine) so the ~6MB library never enters the app's precache
  * bundle; the npm package stays in devDependencies for TYPES only.
- * The ~۵۰۰MB model weights live in WebLLM's own browser cache.
+ * The ~۳۳۵MB model weights live in WebLLM's own browser cache.
  */
 const WEBLLM_RUNTIME_URL = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm';
 
@@ -51,8 +64,66 @@ export const LOCAL_MODEL_PRIMARY = 'Qwen3-0.6B-q4f16_1-MLC';
 /** Fallback brain for devices where the primary prebuilt is unavailable. */
 export const LOCAL_MODEL_FALLBACK = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
 
-/** The honest download size hint shown in تنظیمات (approximate, in MB). */
-export const LOCAL_MODEL_SIZE_HINT_MB = 500;
+/**
+ * The honest, MEASURED download size of the vendored weights
+ * (du -sh public/models/qwen3-0.6b-q4f16_1 → ~۳۴۲MB; the 9 shards +
+ * tokenizer + wasm lib are ~335MiB of payloads).
+ */
+export const LOCAL_MODEL_SIZE_HINT_MB = 335;
+
+/** Vendored weight directory inside the repository (public/…). */
+const MODEL_DIR = 'models/qwen3-0.6b-q4f16_1';
+/** The WebGPU model library, vendored next to the weights. */
+const MODEL_LIB_FILE = 'Qwen3-0.6B-q4f16_1_cs1k-webgpu.wasm';
+
+/** Same-origin base URL of the vendored weights (BASE_URL = '/pwa-hamyardabestani/' on Pages). */
+function vendoredModelUrl(): string {
+  const base: string = import.meta.env?.BASE_URL ?? '/';
+  const origin = base.endsWith('/') ? base.slice(0, -1) : base;
+  return `${origin}/${MODEL_DIR}`;
+}
+
+/**
+ * The prebuilt record for LOCAL_MODEL_PRIMARY with its URLs overridden to
+ * the repository copies. Everything else (overrides, VRAM hint, …) is
+ * kept from the stock entry so the engine behaves identically.
+ * When the stock list is unavailable (tests, CDN shape changes), a
+ * minimal record with the same contract is built.
+ */
+async function vendoredModelRecord(webllm: WebLlmModule): Promise<ModelRecord> {
+  const url = vendoredModelUrl();
+  const stock = webllm.prebuiltAppConfig?.model_list?.find(
+    (m) => m.model_id === LOCAL_MODEL_PRIMARY,
+  );
+  if (!stock) {
+    return {
+      model: url,
+      model_id: LOCAL_MODEL_PRIMARY,
+      model_lib: `${url}/${MODEL_LIB_FILE}`,
+      low_resource_required: true,
+      overrides: { context_window_size: 4096 },
+    };
+  }
+  return { ...stock, model: url, model_lib: `${url}/${MODEL_LIB_FILE}` };
+}
+
+/** True when the VENDORED (repository) copy is fully cached on the device. */
+async function isVendoredCopyCached(webllm: WebLlmModule, record: ModelRecord): Promise<boolean> {
+  try {
+    return await webllm.hasModelInCache(record.model_id, { model_list: [record] });
+  } catch {
+    return false;
+  }
+}
+
+/** True when the STOCK (Hugging Face) prebuilt copy is cached (old installs). */
+async function isStockCopyCached(webllm: WebLlmModule): Promise<boolean> {
+  try {
+    return await webllm.hasModelInCache(LOCAL_MODEL_PRIMARY);
+  } catch {
+    return false;
+  }
+}
 
 /** True when this device exposes WebGPU (required by WebLLM). */
 export function isWebGpuAvailable(): boolean {
@@ -98,7 +169,8 @@ export async function isLocalModelReady(): Promise<boolean> {
   if (engine !== null) return true;
   try {
     const webllm = await loadWebLlm();
-    return await webllm.hasModelInCache(LOCAL_MODEL_PRIMARY);
+    const record = await vendoredModelRecord(webllm);
+    return (await isVendoredCopyCached(webllm, record)) || (await isStockCopyCached(webllm));
   } catch {
     return false;
   }
@@ -108,7 +180,7 @@ export async function isLocalModelReady(): Promise<boolean> {
  * Get the running engine WITHOUT ever downloading anything. This is the
  * only path the tutor chat uses: if the parent has not downloaded the
  * model yet, it resolves null immediately and the free cloud brain takes
- * over — a child's tap must NEVER start a ~۵۰۰MB transfer.
+ * over — a child's tap must NEVER start a ~۳۳۵MB transfer.
  */
 export async function ensureLocalEngine(): Promise<MLCEngineInterface | null> {
   if (engine !== null) return engine;
@@ -119,7 +191,10 @@ export async function ensureLocalEngine(): Promise<MLCEngineInterface | null> {
   }
   try {
     const webllm = await loadWebLlm();
-    if (!(await webllm.hasModelInCache(LOCAL_MODEL_PRIMARY))) return null; // not downloaded yet
+    const record = await vendoredModelRecord(webllm);
+    const vendoredCached = await isVendoredCopyCached(webllm, record);
+    const stockCached = vendoredCached ? false : await isStockCopyCached(webllm);
+    if (!vendoredCached && !stockCached) return null; // not downloaded yet
   } catch {
     return null;
   }
@@ -136,21 +211,54 @@ export async function downloadLocalModel(): Promise<boolean> {
   return instance !== null;
 }
 
+/**
+ * Create the engine from the copy the device already holds (never a
+ * download); with no cached copy, the VENDORED weights are downloaded —
+ * this path is reached only through the explicit تنظیمات opt-in.
+ * In web-llm 0.2.x the engine resolves the string model id against
+ * `engineConfig.appConfig`: passing our config selects the vendored
+ * (repository) URLs, passing no config selects the stock prebuilt
+ * (Hugging Face). If the chosen source fails (deploy without the files,
+ * blocked CDN, …) the other source is tried exactly once.
+ */
+async function createEngine(
+  webllm: WebLlmModule,
+  record: ModelRecord,
+  onProgress: (progress: number, text: string) => void,
+): Promise<MLCEngineInterface> {
+  const vendoredConfig = {
+    appConfig: { model_list: [record] },
+    initProgressCallback: (r: { progress: number; text: string }) => onProgress(r.progress, r.text),
+  };
+  const stockConfig = {
+    initProgressCallback: (r: { progress: number; text: string }) => onProgress(r.progress, r.text),
+  };
+  const vendoredCached = await isVendoredCopyCached(webllm, record);
+  const stockCached = vendoredCached ? false : await isStockCopyCached(webllm);
+  // Prefer the copy the device ALREADY holds; with nothing cached,
+  // download the vendored (repository) weights.
+  const vendoredFirst = vendoredCached || !stockCached;
+  try {
+    return await webllm.CreateMLCEngine(LOCAL_MODEL_PRIMARY, vendoredFirst ? vendoredConfig : stockConfig);
+  } catch {
+    return await webllm.CreateMLCEngine(LOCAL_MODEL_PRIMARY, vendoredFirst ? stockConfig : vendoredConfig);
+  }
+}
+
 /** Create (or join) the engine-start promise; stores its progress. */
 function startEngine(): Promise<MLCEngineInterface | null> {
   if (engine !== null) return Promise.resolve(engine);
   if (enginePromise === null) {
     enginePromise = (async (): Promise<MLCEngineInterface> => {
       const webllm = await loadWebLlm();
+      const record = await vendoredModelRecord(webllm);
       useLocalLlm.getState().set({ state: 'loading', progress: 0, message: '' });
-      const created = await webllm.CreateMLCEngine(LOCAL_MODEL_PRIMARY, {
-        initProgressCallback: (report) => {
-          useLocalLlm.getState().set({
-            state: 'loading',
-            progress: Math.round(Math.max(0, Math.min(1, report.progress)) * 100),
-            message: report.text.slice(0, 140),
-          });
-        },
+      const created = await createEngine(webllm, record, (progress, text) => {
+        useLocalLlm.getState().set({
+          state: 'loading',
+          progress: Math.round(Math.max(0, Math.min(1, progress)) * 100),
+          message: text.slice(0, 140),
+        });
       });
       engine = created;
       useLocalLlm.getState().set({ state: 'ready', progress: 100, message: '' });
@@ -192,29 +300,21 @@ export function stripThinkingTrace(text: string): string {
 /* Tutor generation                                                    */
 /* ------------------------------------------------------------------ */
 
-/** Generation guard so a slow device cannot burn minutes on one reply. */
+/**
+ * Generation guard so a slow device cannot burn minutes on one reply.
+ * Uses the SHARED, regression-tested utils/async withTimeout (the former
+ * local copy cleared its own timer on creation, so the timeout never
+ * fired — a hung generation blocked the cloud fallback forever).
+ */
 const GENERATION_TIMEOUT_MS = 60_000;
 /** Generous budget: if Qwen3 emits a <think> trace it is stripped below. */
 const MAX_COMPLETION_TOKENS = 400;
 
-/** Race a task against a hard timeout (WebLLM's create() has no signal). */
-function withTimeout<T>(task: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    return Promise.race([
-      task,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('generation-timeout')), ms);
-      }),
-    ]);
-  } finally {
-    if (timer !== null) clearTimeout(timer);
-  }
-}
-
 /**
  * One tutor turn on the DEVICE. Returns null on any failure (caller falls
  * back to the free cloud brain). Never throws; never touches the network.
+ * Note: WebLLM's create() has no abort signal — a timed-out generation
+ * may still finish in the background, but the caller has already moved on.
  */
 export async function localTutorReply(
   history: readonly AiChatMessage[],
@@ -234,6 +334,7 @@ export async function localTutorReply(
         max_tokens: MAX_COMPLETION_TOKENS,
       }),
       GENERATION_TIMEOUT_MS,
+      'generation-timeout',
     );
     const content = completion.choices[0]?.message?.content;
     if (typeof content !== 'string') return null;
@@ -246,7 +347,9 @@ export async function localTutorReply(
 
 /**
  * Remove the model from the browser Cache API and free the storage
- * (the تنظیمات «حذف مدل» action). The engine is torn down first.
+ * (the تنظیمات «حذف مدل» action). The engine is torn down first, then
+ * BOTH the vendored (repository) copy and any old stock (Hugging Face)
+ * copy are purged, so «حذف» always truly frees the space.
  */
 export async function deleteLocalModel(): Promise<void> {
   try {
@@ -261,7 +364,11 @@ export async function deleteLocalModel(): Promise<void> {
   lastError = null;
   try {
     const webllm = await loadWebLlm();
-    await webllm.deleteModelAllInfoInCache(LOCAL_MODEL_PRIMARY);
+    const record = await vendoredModelRecord(webllm);
+    await webllm
+      .deleteModelAllInfoInCache(record.model_id, { model_list: [record] })
+      .catch(() => undefined);
+    await webllm.deleteModelAllInfoInCache(record.model_id).catch(() => undefined);
   } catch {
     // nothing cached, or storage unavailable
   }

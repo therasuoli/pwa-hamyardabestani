@@ -20,10 +20,25 @@ import {
  */
 
 // The dynamic import must resolve to a controlled stub everywhere.
+// v1.5.0: the module reads `prebuiltAppConfig.model_list` to build the
+// vendored (repository) model record, so the stub must export it —
+// Vitest's strict mock namespace THROWS on any unexported property read.
 vi.mock('@mlc-ai/web-llm', () => ({
   hasModelInCache: vi.fn(async () => false),
   deleteModelAllInfoInCache: vi.fn(async () => undefined),
   CreateMLCEngine: vi.fn(),
+  prebuiltAppConfig: {
+    model_list: [
+      {
+        model: 'https://huggingface.co/Qwen/Qwen3-0.6B/resolve/main/',
+        model_id: 'Qwen3-0.6B-q4f16_1-MLC',
+        model_lib:
+          'https://huggingface.co/Qwen/Qwen3-0.6B/resolve/main/Qwen3-0.6B-q4f16_1_cs1k-webgpu.wasm',
+        low_resource_required: true,
+        overrides: { context_window_size: 4096 },
+      },
+    ],
+  },
 }));
 
 describe('model constants', () => {

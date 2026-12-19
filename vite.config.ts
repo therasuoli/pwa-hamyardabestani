@@ -26,7 +26,11 @@ export default defineConfig({
         theme_color: '#4f46e5',
         background_color: '#f8fafc',
         display: 'standalone',
-        orientation: 'portrait',
+        // 'any' (not 'portrait') so a desktop install gets a normal,
+        // resizeable window instead of a locked portrait phone shape.
+        // (Wider desktop layout grids are a planned follow-up; today the
+        // shell centers a mobile-width column, which stays fully usable.)
+        orientation: 'any',
         scope: './',
         start_url: './',
         icons: [
@@ -95,6 +99,17 @@ export default defineConfig({
               expiration: { maxEntries: 24, maxAgeSeconds: 60 * 60 * 24 * 365 },
               cacheableResponse: { statuses: [200] },
             },
+          },
+          {
+            // Model weights ship INSIDE the repository (public/models/…,
+            // v1.5.0) and are fetched by WebLLM, which caches every shard
+            // in its OWN Cache API. The SW must pass these through WITHOUT
+            // storing them: a CacheFirst here would duplicate ~335MB in a
+            // second cache — double storage on space-starved student
+            // phones — and would also freeze a stale shard if the model
+            // in the repository is ever upgraded.
+            urlPattern: /\/models\/[^?]+\.(bin|wasm|json|txt)$/,
+            handler: 'NetworkOnly',
           },
         ],
       },
