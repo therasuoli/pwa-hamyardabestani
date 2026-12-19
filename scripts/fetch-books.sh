@@ -6,6 +6,13 @@
 # Source of truth: http://chap.oerp.ir/school-books (اداره کل نظارت بر نشر
 # و توزیع مواد آموزشی). Codes and folders mirror src/content/books.ts.
 #
+# The server throttles each connection (~100 KB/s) and drops bursts of
+# parallel connections, so this script:
+#   - runs 4 parallel streams,
+#   - RESUMES partially downloaded files (curl -C -),
+#   - keeps the .part on failure and re-passes the whole list until every
+#     book is a complete, valid PDF (or the pass budget runs out).
+#
 # Usage: bash scripts/fetch-books.sh [destination-dir]
 set -u
 
@@ -61,43 +68,55 @@ BOOKS="
 "
 
 JOBS=4
+MAX_PASSES=15
+
+is_complete() {
+  [ -s "$1" ] && [ "$(head -c 5 "$1")" = "%PDF-" ]
+}
 
 fetch_one() {
   grade="$1"; folder="$2"; code="$3"
   dir="$DEST/grade-$grade"
-  file="$dir/C$code.pdf"
   mkdir -p "$dir"
-  # Skip when a complete file is already there.
-  if [ -s "$file" ] && [ "$(head -c 5 "$file")" = "%PDF-" ]; then
-    echo "skip  $file"
-    return 0
-  fi
+  file="$dir/C$code.pdf"
+  is_complete "$file" && { echo "skip  $file"; return 0; }
   tmp="$file.part"
-  if curl -fsSL --retry 3 --retry-delay 2 --max-time 240 -o "$tmp" "$BASE/$folder/C$code.pdf" \
-     && [ "$(head -c 5 "$tmp")" = "%PDF-" ]; then
+  curl -fsS -C - --retry 3 --retry-delay 3 --retry-all-errors --max-time 900 \
+       -o "$tmp" "$BASE/$folder/C$code.pdf" || { echo "part  $file (resumable)"; return 1; }
+  if is_complete "$tmp"; then
     mv "$tmp" "$file"
     echo "ok    $file ($(du -h "$file" | cut -f1))"
   else
-    rm -f "$tmp"
-    echo "FAIL  C$code.pdf (grade $grade, folder $folder)"
+    echo "bad   $file"
     return 1
   fi
 }
 export -f fetch_one
+export -f is_complete
 export BASE DEST
 
-printf '%s\n' "$BOOKS" | sed '/^$/d' | \
-  awk -F'|' '{print $1"|"$2"|"$3}' | \
-  xargs -P "$JOBS" -I{} bash -c 'IFS="|" read -r g f c <<< "{}"; fetch_one "$g" "$f" "$c"'
+remaining() {
+  printf '%s\n' "$BOOKS" | sed '/^$/d' | while IFS='|' read -r g f c; do
+    is_complete "$DEST/grade-$g/C$c.pdf" || echo "$g|$f|$c"
+  done | wc -l
+}
 
-failed=0
-printf '%s\n' "$BOOKS" | sed '/^$/d' | while IFS='|' read -r g f c; do
-  file="$DEST/grade-$g/C$c.pdf"
-  if [ ! -s "$file" ] || [ "$(head -c 5 "$file")" != "%PDF-" ]; then
-    echo "MISSING: $file"
-  fi
+for pass in $(seq 1 "$MAX_PASSES"); do
+  todo=$(printf '%s\n' "$BOOKS" | sed '/^$/d' | while IFS='|' read -r g f c; do
+    is_complete "$DEST/grade-$g/C$c.pdf" || echo "$g|$f|$c"
+  done)
+  [ -z "$todo" ] && break
+  echo "=== pass $pass : $(echo "$todo" | wc -l) book(s) to go ==="
+  printf '%s\n' "$todo" | \
+    xargs -P "$JOBS" -I{} bash -c 'IFS="|" read -r g f c <<< "{}"; fetch_one "$g" "$f" "$c"' || true
+  sleep 5
 done
 
 echo "--- summary ---"
+missing=0
+printf '%s\n' "$BOOKS" | sed '/^$/d' | while IFS='|' read -r g f c; do
+  file="$DEST/grade-$g/C$c.pdf"
+  is_complete "$file" || echo "MISSING: $file"
+done
 du -sh "$DEST" 2>/dev/null
 find "$DEST" -name '*.pdf' | wc -l
