@@ -83,7 +83,6 @@ export function BooksPage() {
 
       <div className="mt-2 space-y-3">
         {subjects.map((s) => {
-          const grounded = AI_QUIZ_TARGETS.has(s.practice[0] ?? '') && s.book !== null;
           return (
             <Card key={s.id} className="border-0 shadow-card">
               <div className="flex items-center gap-3">
