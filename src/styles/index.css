@@ -8,6 +8,21 @@ html {
   color-scheme: light;
 }
 
+/* Large-screen comfort: nearly every Tailwind size is rem-based, so
+   scaling the root font makes the whole app proportionally bigger on
+   desktop monitors instead of showing a small phone-sized column of
+   text. Phones keep the exact 16px baseline. */
+@media (min-width: 1024px) {
+  html {
+    font-size: 17.5px;
+  }
+}
+@media (min-width: 1536px) {
+  html {
+    font-size: 19px;
+  }
+}
+
 body {
   @apply bg-surface text-slate-800 font-sans antialiased;
 }

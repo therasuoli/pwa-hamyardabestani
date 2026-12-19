@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { SchedulePage } from '../modules/schedule/SchedulePage';
@@ -11,6 +11,20 @@ import { useScheduleStore } from '../store/schedule-store';
  * parent controls must actually change the store (Thursday toggle, shift
  * mode, subject editing).
  */
+
+/*
+ * The launcher's quiz generation must NEVER depend on a live network in
+ * unit tests: it used to reach the real text.pollinations.ai endpoint
+ * through the unmocked fetch, and in CI the slow round-trip (>1s)
+ * out-raced findByText's default 1000ms timeout — that was the red CI
+ * run on 040a1fd. What this file actually pins, deterministically: the
+ * AI layer failing → the honest error message shows and onReady never
+ * fires. Every other ai-content export keeps its real implementation.
+ */
+vi.mock('../services/ai-content', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/ai-content')>()),
+  generateAiQuiz: vi.fn(async () => null),
+}));
 
 function renderSchedule() {
   return render(
@@ -105,8 +119,8 @@ describe('AiQuizLauncher', () => {
     for (const label of ['آسان', 'متوسط', 'سخت']) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }
-    // In the test environment the AI layer is unavailable → clicking gives
-    // the honest error message and never calls onReady.
+    // generateAiQuiz is mocked to fail (no live network in unit tests)
+    // → clicking gives the honest error message and never calls onReady.
     fireEvent.click(screen.getByRole('button', { name: 'ساختن سؤال‌های تازه' }));
     expect(await screen.findByText(/دانشیار این‌بار نتوانست سؤال بسازد/)).toBeInTheDocument();
     expect(onReadyQuestions).toBeNull();

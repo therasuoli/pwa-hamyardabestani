@@ -27,9 +27,9 @@ export default defineConfig({
         background_color: '#f8fafc',
         display: 'standalone',
         // 'any' (not 'portrait') so a desktop install gets a normal,
-        // resizeable window instead of a locked portrait phone shape.
-        // (Wider desktop layout grids are a planned follow-up; today the
-        // shell centers a mobile-width column, which stays fully usable.)
+        // resizeable window. The layout follows: the shell opens up to
+        // 2xl / 4xl / 6xl columns and type scales up on large monitors
+        // (index.css media queries).
         orientation: 'any',
         scope: './',
         start_url: './',
@@ -72,16 +72,30 @@ export default defineConfig({
             },
           },
           {
-            // Open-source Piper TTS engine (onnxruntime-web WASM + glue
-            // module) from jsDelivr. ort fetches these itself, so the SW
-            // route is the only way to keep local synthesis working
-            // offline. Phonemize .data and the voice .onnx are cached by
+            // Open-source Piper TTS runtime binaries from the npm CDN —
+            // this rule keeps the FALLBACK path working offline too (the
+            // primary copy now ships in-repo, see the rule below). ort
+            // fetches the wasm itself, so the SW route is the only way to
+            // cache it. Phonemize .data and the voice .onnx are cached by
             // services/piper.ts into their own Cache APIs.
             urlPattern: /cdn\.jsdelivr\.net\/.*(ort-wasm[\w.-]+\.(wasm|mjs)|piper_phonemize\.(wasm|js|data))$/,
             handler: 'CacheFirst',
             options: {
               cacheName: 'hamyar-piper-engine',
               expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Same-origin ort runtime copy (public/models/ort/, v1.6.0):
+            // ort fetches these itself and persists nothing, so CacheFirst
+            // here is what keeps local synthesis working offline. Listed
+            // BEFORE the NetworkOnly rule so it wins the route match.
+            urlPattern: /\/models\/ort\/[^?]+\.(wasm|mjs)$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'hamyar-ort-wasm',
+              expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 365 },
               cacheableResponse: { statuses: [200] },
             },
           },
@@ -101,14 +115,17 @@ export default defineConfig({
             },
           },
           {
-            // Model weights ship INSIDE the repository (public/models/…,
-            // v1.5.0) and are fetched by WebLLM, which caches every shard
-            // in its OWN Cache API. The SW must pass these through WITHOUT
-            // storing them: a CacheFirst here would duplicate ~335MB in a
-            // second cache — double storage on space-starved student
-            // phones — and would also freeze a stale shard if the model
-            // in the repository is ever upgraded.
-            urlPattern: /\/models\/[^?]+\.(bin|wasm|json|txt)$/,
+            // Model weights and the Piper voice/engine ship INSIDE the
+            // repository (public/models/…, v1.5.0 + v1.6.0) and are
+            // fetched by WebLLM / services/piper.ts, which cache every
+            // shard in their OWN Cache APIs. The SW must pass these
+            // through WITHOUT storing them: a CacheFirst here would
+            // duplicate ~400MB in a second cache — double storage on
+            // space-starved student phones — and would also freeze a
+            // stale copy if the assets in the repository are ever
+            // upgraded. (.onnx = Piper voice, .data = phonemizer espeak
+            // data, .mjs = ort runtime loader.)
+            urlPattern: /\/models\/[^?]+\.(bin|wasm|json|txt|onnx|data|mjs)$/,
             handler: 'NetworkOnly',
           },
         ],

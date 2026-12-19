@@ -189,8 +189,9 @@ export function HomePage() {
       </div>
 
       {/* Modules — modern gradient glyph tiles; wider columns on bigger
-          screens so a desktop sees 3–4 tiles per row, not a stretched pair */}
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          screens so a desktop sees 3–4 tiles per row (5 on large
+          monitors), not a stretched pair */}
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {MODULES.map((m) => (
           <Link key={m.to} to={m.to} className="group" onClick={() => sfxTap()}>
             <Card

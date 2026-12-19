@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   invertPhonemeMap,
   isPiperEngineSupported,
+  PIPER_VOICE_SOURCES,
   pcmToWavBytes,
   synthesizePiper,
   usePiperDownload,
@@ -22,6 +23,45 @@ describe('engine support & graceful degradation', () => {
   it('synthesis resolves null (never throws) when the engine is unavailable', async () => {
     expect(await synthesizePiper('سلام بچه‌ها')).toBeNull();
     expect(await synthesizePiper('')).toBeNull();
+  });
+});
+
+describe('voice sources (v1.6.0 repo-shipped assets)', () => {
+  it('downloads from the same-origin repository copy FIRST, upstream HF only as fallback', () => {
+    // The upstream Hugging Face host refuses Iranian IPs — the reason the
+    // old download always failed for the actual audience. The repository
+    // copy served by GitHub Pages must be the primary source.
+    for (const sources of [PIPER_VOICE_SOURCES.config, PIPER_VOICE_SOURCES.model]) {
+      expect(sources.length).toBeGreaterThanOrEqual(2);
+      expect(sources[0].startsWith('/')).toBe(true); // same-origin, no third-party host
+      expect(sources[0]).toContain('/models/piper/');
+      expect(sources[1]).toContain('huggingface.co'); // silent fallback only
+    }
+  });
+
+  it('stores the voice under the canonical repository URL keys', () => {
+    expect(PIPER_VOICE_SOURCES.config[0].endsWith('fa_IR-mana-medium.onnx.json')).toBe(true);
+    expect(PIPER_VOICE_SOURCES.model[0].endsWith('fa_IR-mana-medium.onnx')).toBe(true);
+  });
+
+  it('downloadPiperVoice fetches the repo copy and stores it under the repo key', async () => {
+    const { downloadPiperVoice } = await import('./piper');
+    const put = vi.fn(async () => undefined);
+    const storeMock = { put, match: vi.fn(async () => undefined) };
+    vi.stubGlobal('caches', { open: vi.fn(async () => storeMock) });
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return new Response('x', { status: 200 });
+    }));
+    expect(await downloadPiperVoice()).toBe(true);
+    expect(calls.length).toBe(2);
+    expect(calls[0].startsWith('/')).toBe(true);
+    expect(calls[1].startsWith('/')).toBe(true);
+    expect(calls[0].endsWith('fa_IR-mana-medium.onnx.json')).toBe(true);
+    expect(calls[1].endsWith('fa_IR-mana-medium.onnx')).toBe(true);
+    expect(put).toHaveBeenCalledWith(PIPER_VOICE_SOURCES.config[0], expect.anything());
+    expect(put).toHaveBeenCalledWith(PIPER_VOICE_SOURCES.model[0], expect.anything());
   });
 });
 

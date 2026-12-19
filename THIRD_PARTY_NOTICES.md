@@ -24,13 +24,17 @@ in the codebase (the previous Puter.js integration was fully removed).
 
 - **Piper voice engine** (`src/services/piper.ts`): the browser engine of
   [Piper](https://github.com/rhasspy/piper) (MIT). The WASM phonemizer glue,
-  `piper_phonemize.wasm` and `piper_phonemize.data` (espeak-ng data) are
-  fetched at runtime from [DavidCks/piper-wasm](https://github.com/DavidCks/piper-wasm)
-  (MIT) and cached; `onnxruntime-web` (MIT, npm dependency) runs the voice
-  model locally. Nothing is bundled from these projects — they are loaded
-  from CDNs only when the parent opts in, and attributed here.
-- **Mana-Persian-Piper voice** (MIT, ~۶۳MB, downloaded once into the Cache
-  API): https://huggingface.co/MahtaFetrat/Mana-Persian-Piper — a Piper
+  `piper_phonemize.wasm` and `piper_phonemize.data` (espeak-ng data) ship
+  INSIDE the repository since v1.6.0 (`public/models/piper/`, served
+  same-origin) from [DavidCks/piper-wasm](https://github.com/DavidCks/piper-wasm)
+  (MIT, upstream CDNs kept as fallbacks); `onnxruntime-web` (MIT, npm
+  dependency; its non-jsep WASM build ships in `public/models/ort/`)
+  runs the voice model locally.
+- **Mana-Persian-Piper voice** (MIT, ~۶۱MB, shipped in-repo at
+  `public/models/piper/` since v1.6.0 and downloaded once into the Cache
+  API from the app's own origin — the upstream host is kept only as a
+  fallback because it refuses Iranian IPs):
+  https://huggingface.co/MahtaFetrat/Mana-Persian-Piper — a Piper
   checkpoint fine-tuned on the Mana-TTS Persian dataset by Mahta Fetrat.
 - **Pollinations** (https://pollinations.ai — open-source AI platform):
   serves the tutor chat via the free anonymous `openai-fast` model

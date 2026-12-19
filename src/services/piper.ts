@@ -10,8 +10,13 @@
  *   phonemizer build from DavidCks/piper-wasm (glue JS + WASM + espeak data)
  * - **onnxruntime-web** — runs the voice model locally in the browser
  * - **Mana-Persian-Piper** — a natural Persian voice fine-tuned by the
- *   Mana-TTS project (MIT), ~۶۳ مگابایت, downloaded ONCE and cached in the
- *   Cache API so it keeps working fully offline afterwards.
+ *   Mana-TTS project (MIT), ~۶۱ مگابایت. Since v1.6.0 the voice, the
+ *   phonemizer build AND the onnxruntime WASM all ship INSIDE this
+ *   repository (public/models/piper/, public/models/ort/) and are served
+ *   same-origin by GitHub Pages — Hugging Face, the upstream host,
+ *   refuses Iranian IPs, which is exactly why the old remote-only
+ *   download («دانلود و سیو») never worked there. The upstream URLs stay
+ *   as silent fallbacks only.
  *
  * Graceful by design: if anything is missing (old browser, download
  * failed, tests), every function resolves null/false and the app falls
@@ -26,19 +31,41 @@ import { create } from 'zustand';
 /* ------------------------------------------------------------------ */
 
 const VOICE_ID = 'fa_IR-mana-medium';
-const VOICE_BASE = 'https://huggingface.co/MahtaFetrat/Mana-Persian-Piper/resolve/main/';
-const VOICE_CONFIG_URL = `${VOICE_BASE}${VOICE_ID}.onnx.json`;
-const VOICE_MODEL_URL = `${VOICE_BASE}${VOICE_ID}.onnx`;
+
+/** Primary source: the same-origin copy shipped in the repository. */
+const VOICE_REPO_BASE = `${import.meta.env.BASE_URL}models/piper/`;
+/** Upstream host — silent fallback only (it blocks Iranian IPs). */
+const VOICE_FALLBACK_BASE = 'https://huggingface.co/MahtaFetrat/Mana-Persian-Piper/resolve/main/';
+/** Canonical Cache-API keys — ALWAYS the repository URL, so one stored
+ * copy is found no matter which source delivered the bytes. */
+const VOICE_CONFIG_URL = `${VOICE_REPO_BASE}${VOICE_ID}.onnx.json`;
+const VOICE_MODEL_URL = `${VOICE_REPO_BASE}${VOICE_ID}.onnx`;
+const VOICE_CONFIG_FALLBACK_URL = `${VOICE_FALLBACK_BASE}${VOICE_ID}.onnx.json`;
+const VOICE_MODEL_FALLBACK_URL = `${VOICE_FALLBACK_BASE}${VOICE_ID}.onnx`;
 /** Approximate download size shown to parents before they opt in. */
-export const PIPER_VOICE_SIZE_MB = 63;
+export const PIPER_VOICE_SIZE_MB = 61;
+
+/**
+ * Exported for tests: the download must try the same-origin repository
+ * copy FIRST and only then the remote upstream.
+ */
+export const PIPER_VOICE_SOURCES = {
+  config: [VOICE_CONFIG_URL, VOICE_CONFIG_FALLBACK_URL],
+  model: [VOICE_MODEL_URL, VOICE_MODEL_FALLBACK_URL],
+} as const;
 
 const ENGINE_GH = 'https://cdn.jsdelivr.net/gh/DavidCks/piper-wasm@main/build/';
 const ENGINE_GH_FALLBACK = 'https://raw.githubusercontent.com/DavidCks/piper-wasm/main/build/';
+/** Repository copy of the phonemizer build (public/models/piper/). */
+const ENGINE_REPO_BASE = `${import.meta.env.BASE_URL}models/piper/`;
 const PHONEMIZE_JS = 'piper_phonemize.js';
 const PHONEMIZE_WASM = 'piper_phonemize.wasm';
 const PHONEMIZE_DATA = 'piper_phonemize.data';
-/** onnxruntime-web WASM binaries (loaded by ort itself from this prefix). */
-const ORT_WASM_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+/** onnxruntime-web WASM binaries — repository copy first
+ * (public/models/ort/), npm CDN as fallback. ort fetches these itself
+ * from the configured prefix. */
+const ORT_WASM_REPO_BASE = `${import.meta.env.BASE_URL}models/ort/`;
+const ORT_WASM_CDN_FALLBACK = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 
 const VOICE_CACHE = 'hamyar-piper-voice';
 const AUDIO_CACHE = 'hamyar-piper-audio';
@@ -78,12 +105,16 @@ interface OrtNamespace {
   env: { wasm: { wasmPaths?: string; numThreads?: number; proxy?: boolean } };
   InferenceSession: {
     create(uri: string): Promise<OrtSession>;
-    Tensor: OrtTensor;
   };
+  /** In onnxruntime-web the Tensor CLASS lives on the top-level ort
+   * namespace — NOT on InferenceSession (reading it from there yields
+   * undefined → «$ is not a constructor» at inference time). */
+  Tensor: OrtTensor;
 }
 interface OrtModule {
   env: OrtNamespace['env'];
   InferenceSession: OrtNamespace['InferenceSession'];
+  Tensor: OrtNamespace['Tensor'];
 }
 
 interface PiperEngine {
@@ -197,9 +228,24 @@ export async function isPiperVoiceReady(): Promise<boolean> {
   }
 }
 
+/** Try each source in order; resolve the first OK response (or null). */
+async function fetchFirst(urls: readonly string[]): Promise<Response | null> {
+  for (const url of urls) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return response;
+    } catch {
+      // unreachable source (geo-block, offline, CORS) — try the next one
+    }
+  }
+  return null;
+}
+
 /**
  * Download the voice once into the Cache API. Streams progress 0..100.
- * Resolves true only when BOTH files are stored; never throws.
+ * The same-origin repository copy is tried first; the upstream HF host
+ * is a silent fallback. Resolves true only when BOTH files are stored;
+ * never throws.
  */
 export async function downloadPiperVoice(onProgress?: (percent: number) => void): Promise<boolean> {
   const cache = await cacheOpen(VOICE_CACHE);
@@ -212,12 +258,12 @@ export async function downloadPiperVoice(onProgress?: (percent: number) => void)
     onProgress?.(clamped);
   };
   try {
-    const configResponse = await fetch(VOICE_CONFIG_URL);
-    if (!configResponse.ok) throw new Error(`config-${configResponse.status}`);
+    const configResponse = await fetchFirst(PIPER_VOICE_SOURCES.config);
+    if (!configResponse) throw new Error('config-unreachable');
     await cache.put(VOICE_CONFIG_URL, configResponse.clone());
 
-    const modelResponse = await fetch(VOICE_MODEL_URL);
-    if (!modelResponse.ok) throw new Error(`model-${modelResponse.status}`);
+    const modelResponse = await fetchFirst(PIPER_VOICE_SOURCES.model);
+    if (!modelResponse) throw new Error('model-unreachable');
 
     const total = Number(modelResponse.headers.get('content-length') ?? 0);
     if (modelResponse.body && total > 0) {
@@ -249,7 +295,7 @@ export async function downloadPiperVoice(onProgress?: (percent: number) => void)
   }
 }
 
-/** Remove the downloaded voice (frees ~۶۳ مگابایت) and stop the engine. */
+/** Remove the downloaded voice (frees ~۶۱ مگابایت) and stop the engine. */
 export async function deletePiperVoice(): Promise<void> {
   try {
     if (typeof caches !== 'undefined') {
@@ -265,14 +311,26 @@ export async function deletePiperVoice(): Promise<void> {
   usePiperDownload.getState().set({ state: 'idle', progress: null, message: '' });
 }
 
-/** Fetch with a Cache-API fallback: cache first, then network. */
-async function fetchCached(cache: Cache | null, url: string): Promise<Response | null> {
+/**
+ * Fetch with a Cache-API fallback: any cached copy first, then each
+ * source in order (repository copy, then upstream). Successful bytes
+ * are always stored under the FIRST (canonical) URL so later lookups
+ * find them regardless of which source served them.
+ */
+async function fetchCached(cache: Cache | null, urls: readonly string[]): Promise<Response | null> {
   try {
-    const hit = cache ? await cache.match(url) : null;
-    if (hit && hit.ok) return hit;
-    const response = await fetch(url);
-    if (response.ok && cache) await cache.put(url, response.clone());
-    return response.ok ? response : null;
+    for (const url of urls) {
+      const hit = cache ? await cache.match(url) : null;
+      if (hit && hit.ok) return hit;
+    }
+    for (const url of urls) {
+      const response = await fetch(url);
+      if (response.ok) {
+        if (cache) await cache.put(urls[0], response.clone());
+        return response;
+      }
+    }
+    return null;
   } catch {
     return null;
   }
@@ -299,7 +357,10 @@ function rememberUrl(text: string, url: string): string {
   return url;
 }
 
-/** Load the classic-script emscripten glue and return its factory. */
+/**
+ * Load the classic-script emscripten glue and return its factory.
+ * The repository copy is tried first, then the upstream CDNs.
+ */
 function loadPhonemizeFactory(): Promise<PhonemizeFactory | null> {
   return new Promise((resolve) => {
     const existing = (window as unknown as { createPiperPhonemize?: PhonemizeFactory }).createPiperPhonemize;
@@ -307,8 +368,8 @@ function loadPhonemizeFactory(): Promise<PhonemizeFactory | null> {
       resolve(existing);
       return;
     }
+    const sources = [`${ENGINE_REPO_BASE}${PHONEMIZE_JS}`, `${ENGINE_GH}${PHONEMIZE_JS}`, `${ENGINE_GH_FALLBACK}${PHONEMIZE_JS}`];
     const script = document.createElement('script');
-    script.src = `${ENGINE_GH}${PHONEMIZE_JS}`;
     script.async = true;
     const timer = window.setTimeout(() => resolve(null), 20_000);
     script.onload = () => {
@@ -316,9 +377,16 @@ function loadPhonemizeFactory(): Promise<PhonemizeFactory | null> {
       resolve((window as unknown as { createPiperPhonemize?: PhonemizeFactory }).createPiperPhonemize ?? null);
     };
     script.onerror = () => {
-      window.clearTimeout(timer);
-      resolve(null);
+      // This source is unreachable — try the next one, else give up.
+      const next = sources.indexOf(script.src) + 1;
+      if (next < sources.length) {
+        script.src = sources[next];
+      } else {
+        window.clearTimeout(timer);
+        resolve(null);
+      }
     };
+    script.src = sources[0];
     document.head.appendChild(script);
   });
 }
@@ -326,8 +394,8 @@ function loadPhonemizeFactory(): Promise<PhonemizeFactory | null> {
 async function buildEngine(): Promise<PiperEngine | null> {
   const voiceCache = await cacheOpen(VOICE_CACHE);
   const [config, model] = await Promise.all([
-    fetchCached(voiceCache, VOICE_CONFIG_URL),
-    fetchCached(voiceCache, VOICE_MODEL_URL),
+    fetchCached(voiceCache, PIPER_VOICE_SOURCES.config),
+    fetchCached(voiceCache, PIPER_VOICE_SOURCES.model),
   ]);
   if (!config || !model) return null;
   const voiceConfig: unknown = await config.json();
@@ -338,8 +406,9 @@ async function buildEngine(): Promise<PiperEngine | null> {
     .then((m) => m as unknown as OrtModule)
     .catch(() => null);
   if (!ort) return null;
-  ort.env.wasm.wasmPaths = ORT_WASM_BASE;
-  ort.env.wasm.numThreads = 1; // GitHub Pages has no COOP/COEP → single-thread
+  // GitHub Pages has no COOP/COEP → single-thread. The WASM prefix is
+  // chosen per attempt below (repository copy first, CDN fallback).
+  ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = false;
 
   const factory = await loadPhonemizeFactory();
@@ -347,8 +416,8 @@ async function buildEngine(): Promise<PiperEngine | null> {
 
   const engineCache = await cacheOpen('hamyar-piper-engine');
   const [wasmResponse, dataResponse] = await Promise.all([
-    fetchCached(engineCache, `${ENGINE_GH}${PHONEMIZE_WASM}`),
-    fetchCached(engineCache, `${ENGINE_GH}${PHONEMIZE_DATA}`),
+    fetchCached(engineCache, [`${ENGINE_REPO_BASE}${PHONEMIZE_WASM}`, `${ENGINE_GH}${PHONEMIZE_WASM}`, `${ENGINE_GH_FALLBACK}${PHONEMIZE_WASM}`]),
+    fetchCached(engineCache, [`${ENGINE_REPO_BASE}${PHONEMIZE_DATA}`, `${ENGINE_GH}${PHONEMIZE_DATA}`, `${ENGINE_GH_FALLBACK}${PHONEMIZE_DATA}`]),
   ]);
   if (!wasmResponse || !dataResponse) return null;
   const wasmUrl = URL.createObjectURL(await wasmResponse.blob());
@@ -369,12 +438,17 @@ async function buildEngine(): Promise<PiperEngine | null> {
   }).catch(() => null);
   if (!module) return null;
 
-  let session: OrtSession;
-  try {
-    session = await ort.InferenceSession.create(modelUrl);
-  } catch {
-    return null;
+  let session: OrtSession | null = null;
+  for (const base of [ORT_WASM_REPO_BASE, ORT_WASM_CDN_FALLBACK]) {
+    ort.env.wasm.wasmPaths = base;
+    try {
+      session = await ort.InferenceSession.create(modelUrl);
+      break;
+    } catch {
+      // This prefix failed (rare) — the fallback prefix gets a try too.
+    }
   }
+  if (!session) return null;
 
   engine = { session, config: voiceConfig, phonemize: module, idToPhoneme: invertPhonemeMap(voiceConfig.phoneme_id_map) };
 
@@ -410,7 +484,7 @@ async function buildEngine(): Promise<PiperEngine | null> {
       });
     },
     async infer(phonemeIds: number[]): Promise<Float32Array> {
-      const { Tensor } = ort.InferenceSession;
+      const { Tensor } = ort;
       const feeds: Record<string, unknown> = {
         input: new Tensor('int64', BigInt64Array.from(phonemeIds.map((n) => BigInt(n))), [1, phonemeIds.length]),
         input_lengths: new Tensor('int64', BigInt64Array.from([BigInt(phonemeIds.length)]), [1]),

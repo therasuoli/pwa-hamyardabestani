@@ -195,8 +195,9 @@ export function SettingsPage() {
         <p className="font-black text-slate-800">🗣️ صدای اپن‌سورس Piper (رایگان و آفلاین)</p>
         <p className="mt-1 text-sm leading-6 text-slate-500">
           صدای فارسی طبیعیِ متن‌باز (Mana — مجوز MIT) که داخل خود مرورگر ساخته می‌شود؛ نه حساب کاربری می‌خواهد، نه
-          هزینه دارد و نه محدودیت است. فقط یک بار {toPersianDigits(PIPER_VOICE_SIZE_MB)} مگابایت دانلود می‌شود و از آن
-          پس حتی بدون اینترنت هم کار می‌کند.
+          هزینه دارد و نه محدودیت است. فایل صدا داخل خود اپلیکیشن قرار دارد و فقط یک بار{' '}
+          {toPersianDigits(PIPER_VOICE_SIZE_MB)} مگابایت از همین اپ دانلود و ذخیره می‌شود — حتی اگر یک سایت دیگر
+          فیلتر یا محدود باشد، این دانلود کار می‌کند — و از آن پس حتی بدون اینترنت هم کار می‌کند.
         </p>
         {!isPiperEngineSupported() && (
           <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-accent">
