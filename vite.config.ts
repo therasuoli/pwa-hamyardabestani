@@ -67,6 +67,20 @@ export default defineConfig({
               cacheableResponse: { statuses: [200] },
             },
           },
+          {
+            // Open-source Piper TTS engine (onnxruntime-web WASM + glue
+            // module) from jsDelivr. ort fetches these itself, so the SW
+            // route is the only way to keep local synthesis working
+            // offline. Phonemize .data and the voice .onnx are cached by
+            // services/piper.ts into their own Cache APIs.
+            urlPattern: /cdn\.jsdelivr\.net\/.*(ort-wasm[\w.-]+\.(wasm|mjs)|piper_phonemize\.(wasm|js|data))$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'hamyar-piper-engine',
+              expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
         ],
       },
     }),
