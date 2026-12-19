@@ -4,13 +4,14 @@
  * Source of truth: پایگاه کتاب‌های درسی وزارت آموزش‌وپرورش
  * (chap.oerp.ir — اداره کل نظارت بر نشر و توزیع مواد آموزشی), listing
  * «school-books» for grades 1-6 and the per-book pages that carry the
- * direct PDF of the ۱۴۰۵–۱۴۰۶ academic year. Every URL below was
- * verified against the live site (all 44 PDFs exist on the official
- * server; C103.pdf checked HTTP 200, ~12 MB).
+ * direct PDF of the ۱۴۰۵–۱۴۰۶ academic year.
  *
- * The app never bundles or mirrors the PDFs — the reader streams the
- * file straight from the ministry server (real source, always current,
- * no copyright redistribution) and offers a direct download link.
+ * Since v1.2.0 the PDFs themselves live INSIDE this repository
+ * (public/books/grade-<g>/C<code>.pdf — fetched with
+ * scripts/fetch-books.sh from the ministry server) and the in-app reader
+ * opens that local copy first: no external streaming, works offline
+ * after the first open, always attributed. `pdfUrl` keeps the official
+ * ministry URL as the source-of-truth link.
  */
 
 export type BookSubjectId =
@@ -108,6 +109,17 @@ export function booksForGrade(grade: number): SchoolBook[] {
   return SCHOOL_BOOKS.filter((b) => b.grade === grade).sort(
     (a, b) => SUBJECT_ORDER.indexOf(a.subject) - SUBJECT_ORDER.indexOf(b.subject),
   );
+}
+
+/**
+ * In-repository copy of a book: public/books/grade-<g>/C<code>.pdf is
+ * committed to this GitHub repository and served with the app itself
+ * (GitHub Pages), so a book works offline after its first open — the
+ * service worker caches it on first use. The official chap.oerp.ir URL
+ * stays in `pdfUrl` as the always-current source of truth.
+ */
+export function bookLocalPath(book: Pick<SchoolBook, 'grade' | 'code'>): string {
+  return `${import.meta.env.BASE_URL}books/grade-${book.grade}/C${book.code}.pdf`;
 }
 
 /** Look a book up by its official code (used by the reader route). */

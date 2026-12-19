@@ -3,6 +3,7 @@ import {
   SCHOOL_BOOKS,
   booksForGrade,
   bookByCode,
+  bookLocalPath,
   SUBJECT_META,
   SUBJECT_ORDER,
   type BookSubjectId,
@@ -64,6 +65,16 @@ describe('official school books (chap.oerp.ir)', () => {
     for (const book of SCHOOL_BOOKS) {
       expect(book.pdfUrl).toMatch(/^http:\/\/chap\.oerp\.ir\/sites\/default\/files\/lbooks\/1405-1406\/\d+\/C\d+(-New)?\.pdf$/);
       expect(book.pageUrl).toMatch(/^http:\/\/chap\.oerp\.ir\/books\/\d+$/);
+    }
+  });
+
+  it('every book has an in-repository copy path (public/books/grade-<g>/)', () => {
+    const base = import.meta.env.BASE_URL ?? '/';
+    for (const book of SCHOOL_BOOKS) {
+      // BASE_URL is the Pages sub-path in production (/pwa-hamyardabestani/)
+      // and '/' in dev — the local copy always sits right after it.
+      expect(bookLocalPath(book)).toBe(`${base}books/grade-${book.grade}/C${book.code}.pdf`);
+      expect(bookLocalPath(book).endsWith(`/books/grade-${book.grade}/C${book.code}.pdf`)).toBe(true);
     }
   });
 

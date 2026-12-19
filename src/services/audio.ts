@@ -39,10 +39,17 @@ interface AudioSettings {
   volume: number;
   /** Playback speed of the AI voice (0.85..1.4; 1.15 = faster, fluent). */
   speechRate: number;
+  /**
+   * Use the natural Puter/OpenAI voice instead of the FREE device Persian
+   * voice. OFF by default: the OpenAI voice spends Puter credit on every
+   * new phrase (the «low balance» problem); the device voice costs nothing.
+   */
+  aiVoiceEnabled: boolean;
   setSfxEnabled: (v: boolean) => void;
   setVoiceEnabled: (v: boolean) => void;
   setVolume: (v: number) => void;
   setSpeechRate: (v: number) => void;
+  setAiVoiceEnabled: (v: boolean) => void;
 }
 
 const STORAGE_KEY = 'hamyar.audio';
@@ -52,6 +59,7 @@ interface PersistedAudio {
   voiceEnabled: boolean;
   volume: number;
   speechRate: number;
+  aiVoiceEnabled: boolean;
 }
 
 function clampRate(v: number): number {
@@ -68,12 +76,13 @@ function loadPersisted(): PersistedAudio {
         voiceEnabled: p.voiceEnabled ?? true,
         volume: typeof p.volume === 'number' ? Math.min(1, Math.max(0, p.volume)) : 0.9,
         speechRate: typeof p.speechRate === 'number' ? clampRate(p.speechRate) : 1.15,
+        aiVoiceEnabled: p.aiVoiceEnabled ?? false,
       };
     }
   } catch {
     // corrupted storage — fall back to defaults
   }
-  return { sfxEnabled: true, voiceEnabled: true, volume: 0.9, speechRate: 1.15 };
+  return { sfxEnabled: true, voiceEnabled: true, volume: 0.9, speechRate: 1.15, aiVoiceEnabled: false };
 }
 
 function persist(s: AudioSettings): void {
@@ -83,6 +92,7 @@ function persist(s: AudioSettings): void {
       voiceEnabled: s.voiceEnabled,
       volume: s.volume,
       speechRate: s.speechRate,
+      aiVoiceEnabled: s.aiVoiceEnabled,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
@@ -106,6 +116,10 @@ export const useAudioSettings = create<AudioSettings>((set, get) => ({
   },
   setSpeechRate: (v) => {
     set({ speechRate: clampRate(v) });
+    persist(get());
+  },
+  setAiVoiceEnabled: (v) => {
+    set({ aiVoiceEnabled: v });
     persist(get());
   },
 }));

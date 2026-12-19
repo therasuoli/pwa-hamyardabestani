@@ -54,6 +54,19 @@ export default defineConfig({
               cacheableResponse: { statuses: [200] },
             },
           },
+          {
+            // Official textbooks live INSIDE the repository
+            // (public/books/grade-<g>/C<code>.pdf). Never precached (too
+            // big); cached on FIRST USE, so an opened book keeps working
+            // offline afterwards. LRU keeps the newest ones only.
+            urlPattern: /\/books\/[^?]+\.pdf$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'hamyar-books',
+              expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
         ],
       },
     }),

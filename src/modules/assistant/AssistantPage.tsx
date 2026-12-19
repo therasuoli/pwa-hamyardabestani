@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { chatWithTutor, isOnline, type PuterChatMessage } from '../../services/puter';
+import { chatWithTutor, isAiQuotaBlocked, isOnline, resetAiQuotaBlock, type PuterChatMessage } from '../../services/puter';
 import { cancelPersianSpeech, speakPersian } from '../../services/speech';
 import { sfxTap } from '../../services/audio';
 import { Card } from '../../components/ui/Card';
@@ -166,10 +166,19 @@ export function AssistantPage() {
 
         {failed && (
           <Card className="bg-amber-50 text-center">
-            <p className="text-sm font-bold text-accent">
-              ارتباط با دانشیار برقرار نشد. اینترنت را بررسی کن و دوباره امتحان کن.
+            <p className="text-sm font-bold leading-6 text-accent">
+              {isAiQuotaBlocked()
+                ? 'اعتبار هوش مصنوعی Puter فعلاً تمام شده است. بقیه‌ی بخش‌های برنامه بدون اینترنت هم کامل کار می‌کنند؛ بعداً دوباره امتحان کن.'
+                : 'ارتباط با دانشیار برقرار نشد. اینترنت را بررسی کن و دوباره امتحان کن.'}
             </p>
-            <Button variant="secondary" className="mt-2" onClick={() => void send(history[history.length - 1]?.content ?? '')}>
+            <Button
+              variant="secondary"
+              className="mt-2"
+              onClick={() => {
+                resetAiQuotaBlock();
+                void send(history[history.length - 1]?.content ?? '');
+              }}
+            >
               تلاش دوباره
             </Button>
           </Card>

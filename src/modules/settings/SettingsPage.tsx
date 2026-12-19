@@ -8,7 +8,7 @@ import { toPersianDigits } from '../../utils/persian';
 import { sfxTap, useAudioSettings } from '../../services/audio';
 import { cancelPersianSpeech, speakId, speakPersian } from '../../services/speech';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 
 function Toggle({
   label,
@@ -52,7 +52,18 @@ function Toggle({
 
 export function SettingsPage() {
   const { student, loading } = useActiveStudent();
-  const { sfxEnabled, voiceEnabled, volume, speechRate, setSfxEnabled, setVoiceEnabled, setVolume, setSpeechRate } = useAudioSettings();
+  const {
+    sfxEnabled,
+    voiceEnabled,
+    volume,
+    speechRate,
+    aiVoiceEnabled,
+    setSfxEnabled,
+    setVoiceEnabled,
+    setVolume,
+    setSpeechRate,
+    setAiVoiceEnabled,
+  } = useAudioSettings();
   const [aiVoicePlaying, setAiVoicePlaying] = useState(false);
 
   function testAiVoice(): void {
@@ -87,6 +98,12 @@ export function SettingsPage() {
             description="خواندن حرف‌ها، کلمه‌ها و عدد‌ها با صدای فارسی"
             checked={voiceEnabled}
             onChange={setVoiceEnabled}
+          />
+          <Toggle
+            label="صدای طبیعی هوش مصنوعی (Puter)"
+            description="خاموش = صدای فارسی رایگان دستگاه (پیشنهاد ما). روشن = صدای OpenAI، ولی از اعتبار Puter مصرف می‌کند."
+            checked={aiVoiceEnabled}
+            onChange={setAiVoiceEnabled}
           />
         </div>
         <div className="mt-3 rounded-2xl bg-slate-50 px-4 py-3">
@@ -135,8 +152,9 @@ export function SettingsPage() {
           {aiVoicePlaying ? 'توقف صدای هوشمند' : 'آزمایش صدای هوشمند 🤖'}
         </Button>
         <p className="mt-2 text-xs leading-5 text-slate-400">
-          صداهای آموزشی داخل خود برنامه ذخیره شده‌اند و بدون اینترنت هم کار می‌کنند. صدای هوشمند (پاسخ دانشیار و
-          کلمه‌های تازه) آنلاین ساخته می‌شود و اگر اینترنت نباشد از صدای فارسی دستگاه استفاده می‌کند.
+          صداهای آموزشی داخل خود برنامه ذخیره شده‌اند و بدون اینترنت هم کار می‌کنند. به‌صورت پیش‌فرض همه‌ی بخش‌ها با
+          صدای فارسی «رایگان» دستگاه حرف می‌زنند؛ صدای هوش مصنوعی فقط با کلید بالا روشن می‌شود و هر جمله‌ی تازه از
+          اعتبار Puter استفاده می‌کند.
         </p>
       </Card>
 
@@ -179,9 +197,9 @@ export function SettingsPage() {
       <Card className="mt-4">
         <p className="font-black text-slate-800">🤖 هوش مصنوعی (Puter)</p>
         <p className="mt-1 text-sm leading-6 text-slate-500">
-          «دانشیار هوشمند» و «تمرین تازه‌ی املا» با هوش مصنوعی رایگان Puter کار می‌کنند و فقط وقتی به اینترنت وصل
-          باشی فعال می‌شوند. پاسخ دانشیار با صدای هوش مصنوعی خودش خوانده می‌شود. بقیه‌ی برنامه بدون اینترنت هم کامل
-          کار می‌کند.
+          «دانشیار هوشمند» و «تمرین تازه‌ی املا» با هوش مصنوعی Puter کار می‌کنند و فقط وقتی به اینترنت وصل باشی فعال
+          می‌شوند. Puter مدل «کاربر هزینه می‌کند» دارد؛ اگر اعتبار حساب تمام شود، این دو بخش پیام مناسب نشان می‌دهند و
+          بقیه‌ی برنامه — با صدای رایگان دستگاه و محتوای آفلاین — کامل به کار خود ادامه می‌دهد.
         </p>
         <Link to="/assistant" className="mt-3 inline-block">
           <Button variant="secondary">رفتن به دانشیار هوشمند</Button>

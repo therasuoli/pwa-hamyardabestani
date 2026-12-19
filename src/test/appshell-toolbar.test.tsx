@@ -46,8 +46,10 @@ describe('decluttered toolbar', () => {
     renderShell();
     fireEvent.click(screen.getByRole('button', { name: 'منوی بیشتر' }));
     expect(screen.getByText('برنامه کلاسی')).toBeInTheDocument();
+    // The former duplicate «دروس» section is merged into «کتاب‌های درسی»
+    // — exactly ONE textbook section exists now.
     expect(screen.getByText('کتاب‌های درسی')).toBeInTheDocument();
-    expect(screen.getByText('دروس')).toBeInTheDocument();
+    expect(screen.queryByText('دروس')).toBeNull();
     expect(screen.getByText('تغییر دانش‌آموز')).toBeInTheDocument();
     expect(screen.getByText('پنل والدین')).toBeInTheDocument();
     expect(screen.getByText('تنظیمات')).toBeInTheDocument();

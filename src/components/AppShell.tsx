@@ -26,13 +26,12 @@ const TABS: Tab[] = [
 const MORE_ITEMS: Tab[] = [
   { to: '/schedule', label: 'برنامه کلاسی', icon: 'schedule' },
   { to: '/books', label: 'کتاب‌های درسی', icon: 'books' },
-  { to: '/subjects', label: 'دروس', icon: 'subjects' },
   { to: '/profiles', label: 'تغییر دانش‌آموز', icon: 'profile' },
   { to: '/parent', label: 'پنل والدین', icon: 'parent' },
   { to: '/settings', label: 'تنظیمات', icon: 'settings' },
 ];
 
-const MORE_ACTIVE_PREFIXES = ['/parent', '/settings', '/profiles', '/schedule', '/books', '/subjects'];
+const MORE_ACTIVE_PREFIXES = ['/parent', '/settings', '/profiles', '/schedule', '/books'];
 
 export function AppShell() {
   const navigate = useNavigate();

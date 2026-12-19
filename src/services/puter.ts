@@ -50,6 +50,71 @@ export function isOnline(): boolean {
   return typeof navigator === 'undefined' || navigator.onLine !== false;
 }
 
+/* ------------------------------------------------------------------ */
+/* AI failure classification — «اعتبار Puter»                          */
+/*                                                                     */
+/* Puter works on a "user pays" model: when the account balance runs   */
+/* out, calls start failing with a low-balance error. The app must     */
+/* (1) detect that, (2) stop burning attempts on every tap, and        */
+/* (3) tell the parent the truth in Persian instead of failing         */
+/* silently forever.                                                   */
+/* ------------------------------------------------------------------ */
+
+export type AiFailureKind = 'balance' | 'auth' | 'network' | 'unknown';
+
+let lastAiFailure: AiFailureKind | null = null;
+/** Set once Puter refuses service (low balance / auth) — fail fast after. */
+let aiQuotaBlocked = false;
+
+/** True when Puter refused service (e.g. low balance) and calls are paused. */
+export function isAiQuotaBlocked(): boolean {
+  return aiQuotaBlocked;
+}
+
+/** The reason of the most recent AI failure (null while everything works). */
+export function lastAiFailureKind(): AiFailureKind | null {
+  return lastAiFailure;
+}
+
+/**
+ * Manual «تلاش دوباره» clears the block, so a topped-up Puter account
+ * works again without reloading the app.
+ */
+export function resetAiQuotaBlock(): void {
+  aiQuotaBlocked = false;
+  lastAiFailure = null;
+}
+
+/** Flatten any thrown/rejected value into searchable text (no `any`). */
+function errorText(error: unknown): string {
+  if (typeof error === 'string') return error;
+  if (error instanceof Error) return `${error.name} ${error.message}`;
+  if (error !== null && typeof error === 'object') {
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+/** Classify a Puter failure into a small, user-presentable set. */
+export function classifyAiFailure(error: unknown): AiFailureKind {
+  const text = errorText(error).toLowerCase();
+  if (/balance|credit|payment|insufficient|quota|usage.?limit|402|exhausted/.test(text)) return 'balance';
+  if (/auth|permission|forbidden|unauthorized|401|403/.test(text)) return 'auth';
+  if (/network|fetch|timeout|offline|aborted/.test(text)) return 'network';
+  return 'unknown';
+}
+
+function noteFailure(error: unknown): AiFailureKind {
+  const kind = classifyAiFailure(error);
+  lastAiFailure = kind;
+  if (kind === 'balance' || kind === 'auth') aiQuotaBlocked = true;
+  return kind;
+}
+
 let loadPromise: Promise<PuterNamespace | null> | null = null;
 
 /**
@@ -131,16 +196,28 @@ const TUTOR_SYSTEM_PROMPT = [
   'هیچ اطلاعات شخصی از کودک نخواه و اسمش را نپرس. وعده‌ی خرید یا برنامه‌ی دیگر نده.',
 ].join(' ');
 
-/** Run one tutor chat turn; returns null on any failure (never throws). */
+/**
+ * Run one tutor chat turn; returns null on any failure (never throws).
+ * When Puter already refused service (low balance / auth), this fails
+ * fast WITHOUT another paid attempt — the local content takes over.
+ */
 export async function chatWithTutor(history: readonly PuterChatMessage[]): Promise<string | null> {
-  if (!isOnline()) return null;
+  if (!isOnline() || aiQuotaBlocked) return null;
   const puter = await loadPuter();
   if (!puter) return null;
   try {
     const messages = [{ role: 'system', content: TUTOR_SYSTEM_PROMPT }, ...history].slice(-13);
     const response = await withTimeout(puter.ai.chat(messages as unknown), CHAT_TIMEOUT_MS);
-    return normalizeChatText(response);
-  } catch {
+    const text = normalizeChatText(response);
+    if (!text) {
+      // A structured error reply (success:false …) is still a failure.
+      noteFailure(response ?? 'empty-reply');
+      return null;
+    }
+    lastAiFailure = null;
+    return text;
+  } catch (error) {
+    noteFailure(error);
     return null;
   }
 }

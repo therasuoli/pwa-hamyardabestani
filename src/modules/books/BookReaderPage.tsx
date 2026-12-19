@@ -1,16 +1,16 @@
 import { Link, useParams } from 'react-router-dom';
-import { bookByCode, BOOK_SOURCE_NAME, SUBJECT_META } from '../../content/books';
+import { bookByCode, bookLocalPath, BOOK_SOURCE_NAME, SUBJECT_META } from '../../content/books';
 import { ModuleGlyph, MODULE_TILE_GRADIENTS } from '../../components/ui/TabIcon';
 import { Button } from '../../components/ui/Button';
 import { toPersianDigits } from '../../utils/persian';
 import { sfxTap } from '../../services/audio';
 
 /**
- * The in-app reader of an official textbook. The PDF streams directly
- * from the ministry server (chap.oerp.ir) inside an <object> viewer with
- * an <iframe> fallback; the toolbar offers the official download and the
- * book's own page on chap.oerp.ir. Honest offline behaviour: without a
- * network the viewer says exactly that instead of showing a broken frame.
+ * The in-app reader of an official textbook. Since v1.2.0 the PDF lives
+ * INSIDE this repository (public/books/) and is served with the app, so
+ * the reader shows the local copy — same origin, fast, and offline once
+ * the service worker has cached it (CacheFirst). The official chap.oerp.ir
+ * page stays one tap away as the ministry's source of truth.
  */
 export function BookReaderPage() {
   const { code } = useParams<{ code: string }>();
@@ -29,6 +29,7 @@ export function BookReaderPage() {
   }
 
   const meta = SUBJECT_META[book.subject];
+  const local = bookLocalPath(book);
 
   return (
     <div>
@@ -50,13 +51,13 @@ export function BookReaderPage() {
       </header>
 
       <object
-        data={book.pdfUrl}
+        data={local}
         type="application/pdf"
         className="h-[68vh] w-full rounded-3xl border border-slate-100 bg-slate-50 shadow-card"
         aria-label={`نمایش کتاب ${book.title}`}
       >
         <iframe
-          src={book.pdfUrl}
+          src={local}
           title={`نمایش کتاب ${book.title}`}
           className="h-full w-full rounded-3xl"
         />
@@ -64,7 +65,7 @@ export function BookReaderPage() {
 
       <div className="mt-3 grid grid-cols-2 gap-2">
         <a
-          href={book.pdfUrl}
+          href={local}
           target="_blank"
           rel="noreferrer"
           onClick={() => sfxTap()}
@@ -84,8 +85,8 @@ export function BookReaderPage() {
       </div>
 
       <p className="mt-4 rounded-2xl bg-slate-50 px-4 py-3 text-center text-[11px] leading-5 text-slate-500">
-        کتاب از سرور رسمی {BOOK_SOURCE_NAME} بارگذاری می‌شود؛ اگر اینترنت قطع باشد، صفحه‌ی کتاب نمایش داده
-        نمی‌شود — دکمه‌ی دانلود را امتحان کن.
+        این کتاب داخل خود اپلیکیشن ذخیره شده است؛ بار اول با اینترنت باز می‌شود و بعد از آن آفلاین هم خوانده
+        می‌شود. نسخه‌ی رسمی و به‌روز: {BOOK_SOURCE_NAME} (chap.oerp.ir).
       </p>
     </div>
   );

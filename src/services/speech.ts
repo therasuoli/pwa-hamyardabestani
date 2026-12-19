@@ -1,28 +1,32 @@
 /**
  * «صدای هوشمند» — the ONE speaking pipeline of the whole app.
  *
- * Since v0.9.0 every section speaks exactly like «دانشیار هوشمند»: the same
- * natural AI Persian voice, obtained through the same chain and cached the
- * same way. Order of preference for every voice request:
+ * Cost policy (v1.2.0 — the «low balance» fix): the natural Puter/OpenAI
+ * voice spends Puter credit on every NEW phrase, and at some point the
+ * account starts answering «low balance» — the child then heard the AI
+ * voice cut out mid-lesson and the robotic device voice take over (the
+ * «تداخل» of two voices). The pipeline is now FREE-first and uses ONE
+ * voice per device at a time:
  *
- *   1) cached AI audio (memory → Cache API) — instant, also works offline
- *      once a phrase has been heard before;
- *   2) Puter AI TTS with the OpenAI provider — the only Puter provider that
- *      pronounces Persian intelligibly (the Puter default engine, AWS Polly,
- *      has NO Persian voice at all: passing 'fa-IR' there makes Polly read
- *      Persian letters with an English voice — the garbled sound of
- *      v0.7.0). That path is intentionally never used.
- *   3) the bundled MP3 (offline-first, always natural) when the caller
- *      provides a fallback id;
- *   4) browser speechSynthesis with the best-ranked Persian voice;
- *   5) silent resolve — the text is always visible on screen, so nothing
- *      ever blocks the lesson.
+ *   1) cached AI audio (memory → Cache API) — instant, free replays;
+ *   2) the FREE device Persian voice (speechSynthesis) — the DEFAULT for
+ *      every section, always the same voice, zero credit, works offline;
+ *   3) Puter AI TTS (OpenAI provider) — ONLY when the parent turns on
+ *      «صدای طبیعی هوش مصنوعی» in تنظیمات, or on devices with no Persian
+ *      device voice at all (iOS Safari) so the child is never left silent;
+ *   4) the bundled MP3 (offline-first) when the caller provides a
+ *      fallback id;
+ *   5) silent resolve — the text is always visible on screen.
+ *
+ * Puter-side guard: once Puter answers with a low-balance/auth error,
+ * ALL paid calls stop immediately (fail fast, no retry storm) and the
+ * app keeps speaking with the free device voice.
  *
  * Contract (unchanged since v0.7.0):
  *   - speakPersian()/speakContent()/speakId()/speakIds() never throw and
  *     resolve when the text finished (or when no voice was available);
  *   - cancelPersianSpeech() stops EVERYTHING (AI audio, bundled clips,
- *     browser utterances) immediately;
+ *     browser utterances) immediately — two voices can never overlap;
  *   - the app's «گفتار آموزشی» toggle and volume are honored.
  */
 
@@ -35,7 +39,7 @@ import {
   TRY_AGAIN_IDS,
   type AudioId,
 } from './audio';
-import { isOnline, loadPuter } from './puter';
+import { isAiQuotaBlocked, isOnline, loadPuter } from './puter';
 import {
   chunkForSpeech,
   normalizeForSpeech,
@@ -91,6 +95,19 @@ let currentAiAudio: PlayableAudio | null = null;
 let puterTtsFailures = 0;
 /** Re-speak the most recent request on the next user gesture (autoplay unlock). */
 let lastSpeakAction: (() => void) | null = null;
+
+/**
+ * Should this device use the (credit-spending) Puter voice?
+ * - YES when the parent enabled «صدای طبیعی هوش مصنوعی» in تنظیمات;
+ * - YES when the device has NO Persian speechSynthesis voice at all
+ *   (e.g. iOS Safari) — the free path does not exist there, and a silent
+ *   lesson would be worse than a paid one;
+ * - NO otherwise: the free device Persian voice is the default ONE voice
+ *   of the whole app (no Puter credit, no low-balance surprises).
+ */
+function aiVoiceWanted(): boolean {
+  return useAudioSettings.getState().aiVoiceEnabled || persianSpeechVoice() === null;
+}
 
 /* ------------------------------------------------------------------ */
 /* AI audio cache (memory → Cache API → Puter)                         */
@@ -155,8 +172,10 @@ async function aiSpeechUrl(text: string, timeoutMs: number): Promise<string | nu
       // Cache API unavailable — continue to Puter
     }
 
-    // 2) Puter AI TTS (OpenAI provider — intelligible Persian)
-    if (puterTtsFailures >= 2 || !isOnline()) return null;
+    // 2) Puter AI TTS (OpenAI provider — intelligible Persian). Only when
+    //    the AI voice is actually wanted AND Puter is not quota-blocked:
+    //    no credit is ever spent behind the parent's back.
+    if (!aiVoiceWanted() || puterTtsFailures >= 2 || isAiQuotaBlocked() || !isOnline()) return null;
     const puter = await loadPuter();
     if (!puter) return null;
     try {
@@ -418,18 +437,20 @@ export async function speakPersian(text: string): Promise<void> {
   lastSpeakAction = () => void speakPersian(text);
   const volume = useAudioSettings.getState().volume;
   const chunks = chunkForSpeech(clean);
+  const useAi = aiVoiceWanted();
   // Prefetch pipeline: the next chunk is rendered WHILE the current one
   // plays, so long texts flow with no dead gap between chunks. Invariant:
   // at the top of iteration i, `prefetch` is the render of chunks[i].
-  let prefetch: Promise<string | null> = aiSpeechUrl(chunks[0], ASSISTANT_TTS_TIMEOUT_MS);
+  let prefetch: Promise<string | null> = useAi ? aiSpeechUrl(chunks[0], ASSISTANT_TTS_TIMEOUT_MS) : Promise.resolve(null);
   for (let i = 0; i < chunks.length; i += 1) {
     if (token !== speechToken) return;
     const url = await prefetch;
-    prefetch = i + 1 < chunks.length ? aiSpeechUrl(chunks[i + 1], ASSISTANT_TTS_TIMEOUT_MS) : Promise.resolve(null);
+    prefetch = useAi && i + 1 < chunks.length ? aiSpeechUrl(chunks[i + 1], ASSISTANT_TTS_TIMEOUT_MS) : Promise.resolve(null);
     if (token !== speechToken) return;
     let spoke = false;
     if (url) spoke = await playVoice(url, volume);
     if (token !== speechToken) return;
+    // The free device Persian voice — the default ONE voice of the app.
     if (!spoke) spoke = await speakWithBrowser(chunks[i], volume);
     if (!spoke) return; // no voice available — the text stays on screen
   }
@@ -453,11 +474,16 @@ export async function speakContent(text: string, fallbackId?: AudioId): Promise<
   lastSpeakAction = () => void speakContent(text, fallbackId);
   const volume = useAudioSettings.getState().volume;
 
-  const url = await aiSpeechUrl(clean, CONTENT_TTS_TIMEOUT_MS);
+  // Free-first: the AI voice is attempted only when the AI voice is wanted
+  // (parent setting / no device voice); otherwise the free device voice.
+  const url = aiVoiceWanted() ? await aiSpeechUrl(clean, CONTENT_TTS_TIMEOUT_MS) : null;
   if (token !== speechToken) return;
-  if (url && (await playVoice(url, volume))) return;
+  let spoke = false;
+  if (url) spoke = await playVoice(url, volume);
   if (token !== speechToken) return;
-  if (fallbackId) await playVoiceId(fallbackId); // bundled offline voice
+  if (!spoke) spoke = await speakWithBrowser(clean, volume); // free device voice
+  if (token !== speechToken) return;
+  if (!spoke && fallbackId) await playVoiceId(fallbackId); // bundled offline voice
 }
 
 /** One bundled-clip id, spoken AI-first (text) with the MP3 as fallback. */
@@ -485,11 +511,15 @@ export async function speakIds(ids: readonly AudioId[]): Promise<void> {
     const volume = useAudioSettings.getState().volume;
     const clean = normalizeForSpeech(text);
     if (!clean) continue;
-    const url = await aiSpeechUrl(clean, CONTENT_TTS_TIMEOUT_MS);
+    const url = aiVoiceWanted() ? await aiSpeechUrl(clean, CONTENT_TTS_TIMEOUT_MS) : null;
     if (token !== speechToken) return;
     let spoke = false;
     if (url) spoke = await playVoice(url, volume);
     if (token !== speechToken) return;
+    if (!spoke) {
+      spoke = await speakWithBrowser(clean, volume); // free device voice
+      if (token !== speechToken) return;
+    }
     if (!spoke) await playVoiceId(id);
   }
 }
@@ -523,12 +553,15 @@ export function speakExampleWord(letterId: string): Promise<void> {
 /**
  * Warm the speaker's cache with the phrases a child hears ALL THE TIME
  * (welcome, praise, try-again). Called once per session from App when the
- * app is idle — afterwards those reactions play instantly, even offline
- * (the rendered AI voice is persisted in the Cache API).
+ * app is idle. ONLY warms the AI-voice path when that voice is actually
+ * the active one (parent setting, or a device without a Persian voice) —
+ * otherwise this would silently spend Puter credit on every visit, which
+ * is exactly what caused the «low balance» complaints.
  */
 export function warmSpeakerPhrases(): void {
   if (!useAudioSettings.getState().voiceEnabled) return;
-  if (puterTtsFailures >= 2 || !isOnline()) return;
+  if (!aiVoiceWanted()) return; // free device voice — nothing to pre-render
+  if (puterTtsFailures >= 2 || isAiQuotaBlocked() || !isOnline()) return;
   const ids: AudioId[] = ['fx-welcome', ...PRAISE_IDS, ...TRY_AGAIN_IDS];
   for (const id of ids) {
     const raw = audioClipText(id);

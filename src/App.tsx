@@ -8,7 +8,6 @@ import { startScheduleNotifier } from './services/schedule-notifier';
 import { HomePage } from './modules/home/HomePage';
 import { BooksPage } from './modules/books/BooksPage';
 import { BookReaderPage } from './modules/books/BookReaderPage';
-import { SubjectsPage } from './modules/subjects/SubjectsPage';
 import { ProfilesPage } from './modules/profiles/ProfilesPage';
 import { AlphabetPage } from './modules/alphabet/AlphabetPage';
 import { AlphabetQuizPage } from './modules/alphabet/AlphabetQuizPage';
@@ -98,7 +97,6 @@ export default function App() {
           <Route path="/schedule" element={<SchedulePage />} />
           <Route path="/books" element={<BooksPage />} />
           <Route path="/books/:code" element={<BookReaderPage />} />
-          <Route path="/subjects" element={<SubjectsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

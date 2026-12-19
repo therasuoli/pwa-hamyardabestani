@@ -29,8 +29,7 @@ const MODULES: readonly HomeModule[] = [
   { to: '/colors', icon: 'colors', title: 'رنگ‌ها و شکل‌ها', subtitle: '۱۰ رنگ و ۸ شکل با صدا', color: 'bg-pink-50' },
   { to: '/handwriting', icon: 'handwriting', title: 'خط‌نویسی', subtitle: 'داخل شکل خود حرف بنویس', color: 'bg-rose-50' },
   { to: '/reading', icon: 'reading', title: 'خواندن', subtitle: 'حرف گم‌شده را پیدا کن', color: 'bg-amber-50' },
-  { to: '/books', icon: 'books', title: 'کتاب‌های درسی', subtitle: 'کتاب‌های رسمی پایه اول تا ششم', color: 'bg-blue-50' },
-  { to: '/subjects', icon: 'subjects', title: 'دروس', subtitle: 'درس‌ها، موضوع‌ها و تمرین', color: 'bg-cyan-50' },
+  { to: '/books', icon: 'books', title: 'کتاب‌های درسی', subtitle: 'دروس، تمرین و کتاب رسمی پایه ۱ تا ۶', color: 'bg-blue-50' },
   { to: '/games', icon: 'games', title: 'بازی‌ها', subtitle: 'حافظه، شمارش و گوش دادن', color: 'bg-sky-50' },
   { to: '/assistant', icon: 'assistant', title: 'دانشیار هوشمند', subtitle: 'پرسش و پاسخ و داستان با هوش مصنوعی', color: 'bg-violet-50' },
 ] as const;
