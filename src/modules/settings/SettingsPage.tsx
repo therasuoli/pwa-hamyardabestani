@@ -16,8 +16,15 @@ import {
   usePiperDownload,
 } from '../../services/piper';
 import { getAiKey, setAiKey } from '../../services/ai';
+import {
+  deleteLocalModel,
+  downloadLocalModel,
+  isWebGpuAvailable,
+  LOCAL_MODEL_SIZE_HINT_MB,
+  useLocalLlm,
+} from '../../services/local-llm';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 function Toggle({
   label,
@@ -74,6 +81,7 @@ export function SettingsPage() {
     setPiperEnabled,
   } = useAudioSettings();
   const piperDownload = usePiperDownload();
+  const localLlm = useLocalLlm();
   const [voicePlaying, setVoicePlaying] = useState(false);
   const [voiceReady, setVoiceReady] = useState<boolean | null>(null);
   const [keyInput, setKeyInput] = useState(getAiKey());
@@ -238,6 +246,66 @@ export function SettingsPage() {
             دانلود انجام نشد — اینترنت را بررسی کن و دوباره امتحان کن.
           </p>
         )}
+      </Card>
+
+      {/* On-device open-source brain (WebLLM + Qwen3) */}
+      <Card className="mt-4">
+        <p className="font-black text-slate-800">🧠 مغز محلی دانشیار (متن‌باز و آفلاین)</p>
+        <p className="mt-1 text-sm leading-6 text-slate-500">
+          مدل متن‌باز Qwen3 (مجوز Apache-2.0) با موتور WebLLM روی همین دستگاه اجرا می‌شود؛ پاسخ‌ها نامحدود،
+          بدون اینترنت و بدون هیچ هزینه‌ای است و سؤال حتی از دستگاه بیرون نمی‌رود. فقط یک بار حدود
+          {' '}{toPersianDigits(LOCAL_MODEL_SIZE_HINT_MB)} مگابایت دانلود می‌شود.
+        </p>
+        {!isWebGpuAvailable() ? (
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-accent">
+            این دستگاه از WebGPU پشتیبانی نمی‌کند؛ دانشیار از مغز ابری رایگان استفاده می‌کند.
+          </p>
+        ) : (
+          <>
+            <p className="mt-2 text-xs font-bold text-slate-400">
+              وضعیت مغز محلی:{' '}
+              {localLlm.state === 'loading'
+                ? `در حال آماده‌سازی… ${toPersianDigits(localLlm.progress ?? 0)}٪`
+                : localLlm.state === 'ready'
+                  ? 'آماده است ✓ (دانشیار آفلاین جواب می‌دهد)'
+                  : localLlm.state === 'error'
+                    ? 'آماده‌سازی نشد — دوباره امتحان کن'
+                    : 'دانلود نشده است'}
+            </p>
+            {(localLlm.state === 'loading') && (
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                <div className="h-full rounded-full bg-violet-600 transition-all" style={{ width: `${localLlm.progress ?? 0}%` }} />
+              </div>
+            )}
+            {localLlm.state === 'loading' && localLlm.message && (
+              <p className="mt-1 truncate text-[10px] font-bold text-slate-300" dir="ltr">{localLlm.message}</p>
+            )}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => void downloadLocalModel()}
+                disabled={localLlm.state === 'loading' || localLlm.state === 'ready'}
+              >
+                {localLlm.state === 'ready' ? 'آماده است ✓' : `دانلود مغز محلی (~${toPersianDigits(LOCAL_MODEL_SIZE_HINT_MB)}MB)`}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => void deleteLocalModel()}
+                disabled={localLlm.state === 'loading'}
+              >
+                حذف مدل
+              </Button>
+            </div>
+            {localLlm.state === 'error' && (
+              <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-accent">
+                آماده‌سازی انجام نشد — فضای دستگاه و اینترنت را بررسی کن و دوباره امتحان کن.
+              </p>
+            )}
+          </>
+        )}
+        <p className="mt-2 text-xs leading-5 text-slate-400">
+          پاسخ‌های دانشیار بر پایه‌ی کتاب‌های رسمی وزارت آموزش‌وپرورش داده می‌شود؛ کتابِ مرتبطِ درس، زیر هر پاسخ دیده می‌شود.
+        </p>
       </Card>
 
       {/* Free AI service (Pollinations) */}

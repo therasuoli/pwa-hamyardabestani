@@ -1,7 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
-import { chatWithTutor, isAiQuotaBlocked, lastAiFailureKind, isOnline, resetAiQuotaBlock, secondsUntilNextFreeCall, type AiChatMessage } from '../../services/ai';
-import { cancelPersianSpeech, speakPersian } from '../../services/speech';
+import { Link } from 'react-router-dom';
+import {
+  cancelPersianSpeech,
+  speakPersian,
+} from '../../services/speech';
 import { sfxTap } from '../../services/audio';
+import {
+  isAiQuotaBlocked,
+  isOnline,
+  lastAiFailureKind,
+  resetAiQuotaBlock,
+  secondsUntilNextFreeCall,
+} from '../../services/ai';
+import { askTutor, type TutorEngine } from '../../services/tutor';
+import type { RetrievedBook } from '../../services/tutor-rag';
+import {
+  isWebGpuAvailable,
+  useLocalLlm,
+} from '../../services/local-llm';
+import {
+  isVoiceInputSupported,
+  isVoiceRecording,
+  startVoiceRecording,
+  stopVoiceRecordingAndTranscribe,
+  useVoiceInput,
+} from '../../services/voice-input';
+import { useActiveStudent } from '../../hooks/useActiveStudent';
+import { toPersianDigits } from '../../utils/persian';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { SpeakerIcon } from '../../components/QuizRunner';
@@ -10,27 +35,35 @@ import { AiBadge, TabIcon } from '../../components/ui/TabIcon';
 interface ChatEntry {
   role: 'user' | 'assistant';
   content: string;
+  /** Which brain produced this assistant reply. */
+  engine?: TutorEngine;
+  /** The official textbook this reply was grounded in. */
+  book?: RetrievedBook;
 }
 
 const PRESET_QUESTIONS = [
   'یک داستان کوتاه درباره‌ی یک سنجاب بازیگوش بگو',
   'معنی واژه‌ی «دوست» چیست؟',
-  'یک معمای ساده برای من بپرس',
-  'با حرف «ب» یک جمله قشنگ بساز',
   'چرا ستاره‌ها شب می‌درخشند؟',
-  'چهار قاعده‌ی بهداشت را بگو',
+  'مساحت مستطیل را چطور حساب کنم؟',
+  'سوره حمد چند آیه دارد؟',
+  'با حرف «ب» یک جمله قشنگ بساز',
 ];
 
 const MAX_HISTORY = 12;
 const MAX_INPUT = 200;
 
+function engineLabel(engine: TutorEngine): string {
+  return engine === 'local' ? 'مغز محلی آفلاین' : 'ابری رایگان';
+}
+
 /**
- * «دانشیار هوشمند» — a kid-safe Persian AI tutor, 100% free and open.
- *
- * Powered by the open-source Pollinations API (no key, no account, no
- * balance). The rest of the app is fully offline; this page is the one
- * place that uses the network, and it says so clearly. Nothing about the
- * child (profile, name, progress) is ever sent — only the typed questions.
+ * «دانشیار هوشمند» — the kid-safe Persian AI tutor on the open-source
+ * stack: an on-device Qwen3 brain (WebLLM/WebGPU, free & offline) with
+ * the free Pollinations cloud as fallback, grounded in the OFFICIAL
+ * ministry textbooks (the «کتاب مرتبط» card). With the mic button a
+ * child who cannot type yet can SPEAK the question — transcribed fully
+ * on-device by Transformers.js Whisper-fa.
  */
 export function AssistantPage() {
   const [history, setHistory] = useState<ChatEntry[]>([]);
@@ -40,6 +73,14 @@ export function AssistantPage() {
   /** Index of the message currently being spoken aloud (or null). */
   const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
   const online = isOnline();
+  const { student } = useActiveStudent();
+  const localLlm = useLocalLlm();
+  const voice = useVoiceInput();
+  const localReady = localLlm.state === 'ready';
+  const canChat = online || localReady;
+  const micSupported = isVoiceInputSupported();
+  const recording = isVoiceRecording() || voice.state === 'recording';
+  const webGpu = isWebGpuAvailable();
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(true);
 
@@ -73,7 +114,7 @@ export function AssistantPage() {
 
   async function send(text: string) {
     const question = text.trim();
-    if (!question || thinking || !online) return;
+    if (!question || thinking || !canChat) return;
     sfxTap();
     setFailed(false);
     setInput('');
@@ -83,16 +124,39 @@ export function AssistantPage() {
     ].slice(-MAX_HISTORY);
     setHistory(next);
     setThinking(true);
-    const reply = await chatWithTutor(next.map((m): AiChatMessage => ({ role: m.role, content: m.content })));
+    const answer = await askTutor(
+      next.map((m) => ({ role: m.role, content: m.content })),
+      student?.grade ?? null,
+    );
     setThinking(false);
-    if (reply) {
-      const withReply = [...next, { role: 'assistant' as const, content: reply }].slice(-MAX_HISTORY);
+    if (!mountedRef.current) return;
+    if (answer) {
+      const withReply: ChatEntry[] = [
+        ...next,
+        {
+          role: 'assistant' as const,
+          content: answer.reply,
+          engine: answer.engine,
+          book: answer.book ?? undefined,
+        },
+      ].slice(-MAX_HISTORY);
       setHistory(withReply);
       // The tutor speaks its answer like a real teacher — no tap needed.
-      void speakReply(reply, withReply.length - 1);
+      void speakReply(answer.reply, withReply.length - 1);
     } else {
       setFailed(true);
     }
+  }
+
+  /** The mic flow: tap to record, tap again to transcribe and send. */
+  async function toggleMic() {
+    sfxTap();
+    if (recording) {
+      const transcript = await stopVoiceRecordingAndTranscribe();
+      if (transcript) await send(transcript);
+      return;
+    }
+    await startVoiceRecording();
   }
 
   return (
@@ -102,20 +166,48 @@ export function AssistantPage() {
         <AiBadge className="h-6 w-6" textClass="text-[11px]" />
       </div>
       <p className="mt-1 text-slate-500">
-        هر سوالی درباره‌ی درس‌ها داری بپرس — دانشیار با هوش مصنوعی جواب می‌دهد.
+        هر سوالی درباره‌ی درس‌ها داری بپرس — دانشیار مثل معلمِ کتاب‌های رسمی جواب می‌دهد.
       </p>
 
-      {!online && (
+      {!canChat && (
         <Card className="mt-3 bg-amber-50">
           <p className="text-sm font-bold text-accent">
             این بخش به اینترنت نیاز دارد. بقیه‌ی برنامه‌ها بدون اینترنت هم کار می‌کنند.
           </p>
         </Card>
       )}
+      {!online && canChat && (
+        <Card className="mt-3 bg-emerald-50">
+          <p className="text-sm font-bold text-emerald-700">
+            آفلاین هستی؛ دانشیار با «مغز محلی» روی همین دستگاه جواب می‌دهد.
+          </p>
+        </Card>
+      )}
+      {online && webGpu && !localReady && localLlm.state !== 'loading' && (
+        <Card className="mt-3 bg-violet-50">
+          <p className="text-xs font-bold leading-5 text-violet-700">
+            پاسخ‌های نامحدود و آفلاین می‌خواهی؟ در تنظیمات، «مغز محلی» را یک‌بار دانلود کن.
+          </p>
+          <Link
+            to="/settings"
+            onClick={sfxTap}
+            className="mt-2 inline-block rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-black text-white shadow-sm active:scale-95"
+          >
+            رفتن به تنظیمات
+          </Link>
+        </Card>
+      )}
+      {localLlm.state === 'loading' && (
+        <Card className="mt-3 bg-slate-50">
+          <p className="text-xs font-bold text-slate-600">
+            دانلود مغز محلی… {localLlm.progress !== null ? toPersianDigits(localLlm.progress) : '۰'}٪
+          </p>
+        </Card>
+      )}
 
       <Card className="mt-3">
         <p className="text-xs font-bold text-slate-400">
-          فقط متن سؤال تو برای دانشیار فرستاده می‌شود؛ مشخصات و پیشرفت تو هرگز جایی نمی‌رود.
+          فقط متن سؤال تو استفاده می‌شود؛ مشخصات و پیشرفت تو هرگز جایی نمی‌رود. با «مغز محلی»، سؤال حتی از دستگاه بیرون هم نمی‌رود.
         </p>
       </Card>
 
@@ -130,7 +222,7 @@ export function AssistantPage() {
               <TabIcon name="assistant" className="h-8 w-8" />
             </span>
             <p className="mt-2 font-black text-slate-700">سلام! من دانشیار هوشمند هستم.</p>
-            <p className="mt-1 text-sm text-slate-500">یکی از سؤال‌های آماده را بزن یا خودت بنویس.</p>
+            <p className="mt-1 text-sm text-slate-500">یکی از سؤال‌های آماده را بزن، بنویس، یا با میکروفون بپرس.</p>
           </Card>
         )}
 
@@ -143,15 +235,34 @@ export function AssistantPage() {
             >
               <p className="whitespace-pre-wrap">{entry.content}</p>
               {entry.role === 'assistant' && (
-                <button
-                  type="button"
-                  onClick={() => toggleSpeak(entry.content, i)}
-                  className="mt-2 flex items-center gap-1 text-xs font-black text-primary active:scale-95"
-                  aria-label={speakingIndex === i ? 'توقف خواندن پاسخ' : 'خواندن پاسخ با صدا'}
-                >
-                  <SpeakerIcon className="h-4 w-4" />
-                  {speakingIndex === i ? 'توقف صدا' : 'بخوان برایم'}
-                </button>
+                <>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleSpeak(entry.content, i)}
+                      className="flex items-center gap-1 text-xs font-black text-primary active:scale-95"
+                      aria-label={speakingIndex === i ? 'توقف خواندن پاسخ' : 'خواندن پاسخ با صدا'}
+                    >
+                      <SpeakerIcon className="h-4 w-4" />
+                      {speakingIndex === i ? 'توقف صدا' : 'بخوان برایم'}
+                    </button>
+                    {entry.engine && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black text-slate-500">
+                        {engineLabel(entry.engine)}
+                      </span>
+                    )}
+                  </div>
+                  {entry.book && (
+                    <Link
+                      to={`/books/${entry.book.book.code}`}
+                      onClick={sfxTap}
+                      className="mt-2 flex items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-2 text-xs font-black text-blue-700 transition active:scale-95"
+                    >
+                      <TabIcon name="books" className="h-4 w-4" />
+                      از کتاب رسمی: {entry.book.book.title} — پایه {toPersianDigits(entry.book.grade)}
+                    </Link>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -165,14 +276,31 @@ export function AssistantPage() {
           </div>
         )}
 
+        {recording && (
+          <div className="flex justify-end">
+            <div className="flex items-center gap-2 rounded-2xl bg-red-50 border border-red-100 px-4 py-3 text-sm font-black text-red-600 shadow-sm">
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
+              در حال شنیدن… دوباره دکمه را بزن تا فرستاده شود
+            </div>
+          </div>
+        )}
+
+        {voice.state === 'transcribing' && (
+          <div className="flex justify-end">
+            <div className="rounded-2xl bg-white border border-slate-100 px-4 py-3 text-sm font-bold text-slate-400 shadow-sm">
+              صدا را درون دستگاه تبدیل به نوشته می‌کنم…
+            </div>
+          </div>
+        )}
+
         {failed && (
           <Card className="bg-amber-50 text-center">
             <p className="text-sm font-bold leading-6 text-accent">
               {isAiQuotaBlocked()
                 ? 'کلید سرویس پذیرفته نشد. از تنظیمات، کلید رایگان را بررسی کن — یا بدون کلید، هر ۴۵ ثانیه یک پاسخ می‌گیری.'
                 : lastAiFailureKind() === 'rate'
-                  ? `سرویس رایگان الان استراحت می‌کند (هر ۴۵ ثانیه یک پاسخ). ${secondsUntilNextFreeCall()} ثانیه دیگر دوباره امتحان کن؛ یا در تنظیمات یک کلید رایگان بگذار تا نامحدود شود.`
-                  : 'ارتباط با دانشیار برقرار نشد. اینترنت را بررسی کن و دوباره امتحان کن.'}
+                  ? `سرویس رایگان الان استراحت می‌کند (هر ۴۵ ثانیه یک پاسخ). ${secondsUntilNextFreeCall()} ثانیه دیگر دوباره امتحان کن؛ یا در تنظیمات مغز محلی را دانلود کن تا نامحدود و آفلاین شود.`
+                  : 'ارتباط با دانشیار برقرار نشد. اینترنت را بررسی کن و دوباره امتحان کن؛ یا مغز محلی را در تنظیمات دانلود کن تا آفلاین جواب بگیری.'}
             </p>
             <Button
               variant="secondary"
@@ -195,7 +323,7 @@ export function AssistantPage() {
           <button
             key={q}
             type="button"
-            disabled={thinking || !online}
+            disabled={thinking || !canChat}
             onClick={() => void send(q)}
             className="rounded-full bg-white border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:border-primary-light active:scale-95 disabled:opacity-40"
           >
@@ -206,6 +334,19 @@ export function AssistantPage() {
 
       {/* Composer */}
       <div className="sticky bottom-20 mt-3 flex items-center gap-2 rounded-2xl bg-white p-2 shadow-card border border-slate-100">
+        {micSupported && (
+          <button
+            type="button"
+            onClick={() => void toggleMic()}
+            disabled={thinking || !canChat}
+            aria-label={recording ? 'پایان ضبط و فرستادن سؤال گفتاری' : 'گفتن سؤال با میکروفون'}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl shadow transition active:scale-90 disabled:opacity-40 ${
+              recording ? 'bg-red-500 text-white animate-pulse' : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            🎤
+          </button>
+        )}
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -213,7 +354,7 @@ export function AssistantPage() {
             if (e.key === 'Enter') void send(input);
           }}
           maxLength={MAX_INPUT}
-          disabled={thinking || !online}
+          disabled={thinking || !canChat}
           placeholder="سؤالت را بنویس…"
           aria-label="نوشتن سؤال از دانشیار هوشمند"
           className="min-w-0 flex-1 rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-700 outline-none placeholder:text-slate-300 disabled:opacity-40"
@@ -221,7 +362,7 @@ export function AssistantPage() {
         <button
           type="button"
           onClick={() => void send(input)}
-          disabled={thinking || !online || input.trim().length === 0}
+          disabled={thinking || !canChat || input.trim().length === 0}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-xl text-white shadow transition active:scale-90 disabled:opacity-40"
           aria-label="فرستادن سؤال"
         >

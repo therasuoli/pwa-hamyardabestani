@@ -38,6 +38,39 @@ in the codebase (the previous Puter.js integration was fully removed).
   optional free key from https://enter.pollinations.ai (stored on-device
   only) lifts the anonymous rate limit. Only typed question text is sent.
 
+## Free & open-source AI stack (v1.4.0 — the on-device brain)
+
+Following the user's proposed open-source architecture (WebLLM,
+Transformers.js, llama.cpp, Qwen, RAGFlow — evaluated honestly in
+`docs/OPEN_SOURCE_AI.md`), v1.4.0 adds an on-device AI layer. The
+**runtimes are loaded lazily from jsDelivr** (never bundled into the
+precache) and the **model weights are downloaded once into the browser's
+own Cache APIs**; nothing here can cost money.
+
+- **WebLLM** (`https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm`):
+  Apache-2.0 — https://github.com/mlc-ai/web-llm (MLC AI). Runs the tutor
+  brain on-device via WebGPU; the npm package `@mlc-ai/web-llm` is a
+  devDependency used for TYPES only.
+- **Qwen3-0.6B-q4f16_1-MLC** (~۵۰۰MB, downloaded once into WebLLM's cache):
+  Apache-2.0 — https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC and
+  https://huggingface.co/Qwen/Qwen3-0.6B (Alibaba Qwen team, Apache 2.0).
+  The tutor strips Qwen3's `<think>` reasoning trace before any child sees
+  the reply.
+- **Transformers.js** (`https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2`):
+  Apache-2.0 — https://github.com/huggingface/transformers. Powers the
+  on-device spoken-question (microphone) feature; npm package is
+  devDependencies-for-types only.
+- **onnx-community/whisper-tiny-fa-ONNX** (~۴۰MB, cached in
+  «transformers-cache»): Apache-2.0 —
+  https://huggingface.co/onnx-community/whisper-tiny-fa-ONNX — Whisper-tiny
+  (MIT, OpenAI) fine-tuned on Common Voice for Persian; audio NEVER leaves
+  the device.
+- **RAG-lite retrieval** (`src/services/tutor-rag.ts`): original code; the
+  "related textbook" grounding uses the ministry-sourced table in
+  `src/content/books.ts` (chap.oerp.ir). RAGFlow itself (Python/Docker
+  server) cannot run on GitHub Pages and is intentionally not used — see
+  docs/OPEN_SOURCE_AI.md for the full verdict, including llama.cpp.
+
 ### Investigated and intentionally NOT used
 
 - **NVIDIA NIM / Nemotron open models** (build.nvidia.com): genuinely free

@@ -176,7 +176,7 @@ export function parseChatText(raw: string): string | null {
   return trimmed;
 }
 
-const TUTOR_SYSTEM_PROMPT = [
+export const TUTOR_SYSTEM_PROMPT = [
   'تو «دانشیار همیار» هستی؛ معلم مهربان فارسی‌زبان برای دانش‌آموزان ۶ تا ۱۲ ساله (پایه اول تا ششم دبستان).',
   'همیشه با فارسی ساده، کوتاه و گرم جواب بده (حداکثر ۴ جمله). جمله‌ها را کوتاه نگه دار تا بچه‌ها بخوانند.',
   'فقط موضوع‌های آموزشی و مناسب کودک: درس، الفبا، ریاضی، طبیعت، داستان کوتاه، معما و پرسش‌های کنجکاوانه.',
@@ -185,12 +185,24 @@ const TUTOR_SYSTEM_PROMPT = [
 ].join(' ');
 
 /**
+ * Optional knobs for one tutor turn. `systemSuffix` appends grounding —
+ * e.g. the retrieved textbook context (services/tutor-rag.ts) — to the
+ * kid-safe system prompt, without changing the safety rules.
+ */
+export interface ChatTutorOptions {
+  systemSuffix?: string;
+}
+
+/**
  * Run one tutor chat turn; returns null on any failure (never throws).
  * The free tier is self-gated: without a key, a call within 45s of the
  * previous one fails fast with kind «rate» — no request is sent at all,
  * so the shared school network never burns its single slot.
  */
-export async function chatWithTutor(history: readonly AiChatMessage[]): Promise<string | null> {
+export async function chatWithTutor(
+  history: readonly AiChatMessage[],
+  options?: ChatTutorOptions,
+): Promise<string | null> {
   if (!isOnline()) {
     lastAiFailure = 'network';
     return null;
@@ -211,7 +223,10 @@ export async function chatWithTutor(history: readonly AiChatMessage[]): Promise<
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (key) headers.Authorization = `Bearer ${key}`;
-    const messages = [{ role: 'system', content: TUTOR_SYSTEM_PROMPT }, ...history].slice(-13);
+    const system = options?.systemSuffix
+      ? `${TUTOR_SYSTEM_PROMPT} ${options.systemSuffix}`
+      : TUTOR_SYSTEM_PROMPT;
+    const messages = [{ role: 'system', content: system }, ...history].slice(-13);
     const response = await fetch(AI_TEXT_ENDPOINT, {
       method: 'POST',
       headers,

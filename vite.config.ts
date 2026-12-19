@@ -81,6 +81,21 @@ export default defineConfig({
               cacheableResponse: { statuses: [200] },
             },
           },
+          {
+            // Open-source AI RUNTIMES (v1.4.0): WebLLM (Qwen3 on-device
+            // brain) and Transformers.js (Whisper-fa spoken questions)
+            // load lazily from jsDelivr instead of being bundled, so the
+            // precache stays small; CacheFirst keeps both working offline
+            // after their first use. The MODEL WEIGHTS are cached by the
+            // libraries themselves (WebLLM cache / transformers-cache).
+            urlPattern: /cdn\.jsdelivr\.net\/npm\/(@mlc-ai\/web-llm|@huggingface\/transformers)/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'hamyar-openai-runtime',
+              expiration: { maxEntries: 24, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
         ],
       },
     }),
